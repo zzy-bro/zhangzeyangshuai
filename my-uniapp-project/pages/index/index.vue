@@ -314,59 +314,6 @@ const specialties = ref<Specialty[]>([
   { id: 10, name: '药', icon: '💊' },
 ])
 
-// 切换分类
-const switchTab = (tab: string) => {
-  activeTab.value = tab
-}
-
-// 立即咨询 -> 跳转在线问诊页面
-const handleConsult = () => {
-  uni.navigateTo({
-    url: '/pages/online-consult/index'
-  })
-}
-
-// 预约挂号
-const handleAppointment = () => {
-  uni.showToast({
-    title: '预约挂号',
-    icon: 'none'
-  })
-}
-
-// 在线问诊 -> 同样跳转在线问诊页面
-const handleOnlineConsult = () => {
-  uni.navigateTo({
-    url: '/pages/online-consult/index'
-  })
-}
-
-// 选择医院
-const selectHospital = (hospitalId: number) => {
-  uni.showToast({
-    title: '选择医院',
-    icon: 'none'
-  })
-  console.log('选择医院ID:', hospitalId)
-}
-
-// 选择专科
-const selectSpecialty = (specialtyId: number) => {
-  uni.showToast({
-    title: '选择专科',
-    icon: 'none'
-  })
-  console.log('选择专科ID:', specialtyId)
-}
-
-// 查看更多专科
-const viewMoreSpecialties = () => {
-  uni.showToast({
-    title: '查看更多',
-    icon: 'none'
-  })
-}
-
 // 医生数据
 const doctors = ref<Doctor[]>([
   {
@@ -416,6 +363,97 @@ const doctors = ref<Doctor[]>([
   }
 ])
 
+// 医说文章数据
+const articles = ref<Article[]>([
+  {
+    id: 1,
+    title: '空腹能不能吃汤圆? 无糖汤圆不"胖人"吗?',
+    subtitle: '元宵吃汤圆,有什么禁忌吗?',
+    readCount: '8908',
+    date: '2020-03-03',
+    image: '/static/logo.png'
+  },
+  {
+    id: 2,
+    title: '空腹能不能吃汤圆? 无糖汤圆不"胖人"吗?',
+    subtitle: '元宵吃汤圆,有什么禁忌吗?',
+    readCount: '8908',
+    date: '2020-03-03',
+    image: '/static/logo.png'
+  },
+  {
+    id: 3,
+    title: '空腹能不能吃汤圆? 无糖汤圆不"胖人"吗?',
+    subtitle: '元宵吃汤圆,有什么禁忌吗?',
+    readCount: '8908',
+    date: '2020-03-03',
+    image: '/static/logo.png'
+  },
+  {
+    id: 4,
+    title: '空腹能不能吃汤圆? 无糖汤圆不"胖人"吗?',
+    subtitle: '元宵吃汤圆,有什么禁忌吗?',
+    readCount: '8908',
+    date: '2020-03-03',
+    image: '/static/logo.png'
+  }
+])
+
+// 切换分类
+const switchTab = (tab: string) => {
+  activeTab.value = tab
+}
+
+// 立即咨询
+const handleConsult = () => {
+  uni.showToast({
+    title: '开始咨询',
+    icon: 'success'
+  })
+}
+
+// 预约挂号
+const handleAppointment = () => {
+  uni.showToast({
+    title: '预约挂号',
+    icon: 'none'
+  })
+}
+
+// 在线问诊
+const handleOnlineConsult = () => {
+  uni.showToast({
+    title: '在线问诊',
+    icon: 'none'
+  })
+}
+
+// 选择医院
+const selectHospital = (hospitalId: number) => {
+  uni.showToast({
+    title: '选择医院',
+    icon: 'none'
+  })
+  console.log('选择医院ID:', hospitalId)
+}
+
+// 选择专科
+const selectSpecialty = (specialtyId: number) => {
+  uni.showToast({
+    title: '选择专科',
+    icon: 'none'
+  })
+  console.log('选择专科ID:', specialtyId)
+}
+
+// 查看更多专科
+const viewMoreSpecialties = () => {
+  uni.showToast({
+    title: '查看更多',
+    icon: 'none'
+  })
+}
+
 // 切换医生分类
 const switchDoctorTab = (tab: string) => {
   activeDoctorTab.value = tab
@@ -452,42 +490,6 @@ const handleOnlineConsultation = (doctorId: number) => {
   })
   console.log('在线咨询医生ID:', doctorId)
 }
-
-// 医说文章数据
-const articles = ref<Article[]>([
-  {
-    id: 1,
-    title: '空腹能不能吃汤圆? 无糖汤圆不"胖人"吗?',
-    subtitle: '元宵吃汤圆,有什么禁忌吗?',
-    readCount: '8908',
-    date: '2020-03-03',
-    image: '/static/logo.png'
-  },
-  {
-    id: 2,
-    title: '空腹能不能吃汤圆? 无糖汤圆不"胖人"吗?',
-    subtitle: '元宵吃汤圆,有什么禁忌吗?',
-    readCount: '8908',
-    date: '2020-03-03',
-    image: '/static/logo.png'
-  },
-  {
-    id: 3,
-    title: '空腹能不能吃汤圆? 无糖汤圆不"胖人"吗?',
-    subtitle: '元宵吃汤圆,有什么禁忌吗?',
-    readCount: '8908',
-    date: '2020-03-03',
-    image: '/static/logo.png'
-  },
-  {
-    id: 4,
-    title: '空腹能不能吃汤圆? 无糖汤圆不"胖人"吗?',
-    subtitle: '元宵吃汤圆,有什么禁忌吗?',
-    readCount: '8908',
-    date: '2020-03-03',
-    image: '/static/logo.png'
-  }
-])
 
 // 查看更多医说
 const viewMoreMedicalTalk = () => {
@@ -560,8 +562,7 @@ if (typeof uni !== 'undefined' && uni.$on) {
 }
 
 // 页面显示时自动刷新城市（从城市选择页返回时会触发）
-// 使用 uni-app 的 onShow 生命周期钩子
-// 在 script setup 中，可以直接定义 onShow 函数，uni-app 会自动识别
+// uni-app 会自动识别 onShow 生命周期钩子
 // @ts-ignore
 function onShow() {
   loadCity()
@@ -1190,3 +1191,4 @@ function onShow() {
 }
 
 </style>
+

@@ -9,63 +9,32 @@
       }
     },
     {
-
-      "path": "pages/online-consult/index",
-      "style": {
-        "navigationBarTitleText": "在线问诊",
-        "navigationBarBackgroundColor": "#FFFFFF",
-        "navigationBarTextStyle": "black",
-        "backgroundColor": "#F6F7FB"
-      }
-    },
-    {
-      "path": "pages/online-consult/patient",
-      "style": {
-        "navigationBarTitleText": "在线问诊",
-        "navigationBarBackgroundColor": "#FFFFFF",
-        "navigationBarTextStyle": "black",
-        "backgroundColor": "#F6F7FB"
-      }
-    },
-    {
-      "path": "pages/online-consult/chat",
-      "style": {
-        "navigationStyle": "custom",
-        "navigationBarTitleText": "",
-        "backgroundColor": "#F6F7FB"
-      }
-    },
-    {
-
-      "path": "pages/city/index",
-      "style": {
-        "navigationStyle": "custom",
-        "navigationBarTitleText": "切换城市",
-        "backgroundColor": "#F5F5F5"
-      }
-    },
-    {
       "path": "pages/doctor/doctor",
       "style": {
         "navigationBarTitleText": "名医",
-        "navigationBarBackgroundColor": "#4a90e2",
-        "navigationBarTextStyle": "white"
+        "backgroundColor": "#FFFFFF"
       }
     },
     {
       "path": "pages/yishuo/yishuo",
       "style": {
         "navigationBarTitleText": "医说",
-        "navigationBarBackgroundColor": "#4a90e2",
-        "navigationBarTextStyle": "white"
+        "backgroundColor": "#FFFFFF"
       }
     },
     {
       "path": "pages/mine/mine",
       "style": {
         "navigationBarTitleText": "我的",
-        "navigationBarBackgroundColor": "#4a90e2",
-        "navigationBarTextStyle": "white"
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
+      "path": "pages/city/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "切换城市",
+        "backgroundColor": "#F5F5F5"
       }
     }
   ],
@@ -87,26 +56,26 @@
       {
         "pagePath": "pages/index/index",
         "text": "首页",
-        "iconPath": "static/uni.png",
-        "selectedIconPath": "static/uni.png"
+        "iconPath": "static/tabbar/首页.png",
+        "selectedIconPath": "static/tabbar/首页-选中.png"
       },
       {
         "pagePath": "pages/doctor/doctor",
         "text": "名医",
-        "iconPath": "static/uni.png",
-        "selectedIconPath": "static/uni.png"
+        "iconPath": "static/tabbar/名医.png",
+        "selectedIconPath": "static/tabbar/名医-选中.png"
       },
       {
         "pagePath": "pages/yishuo/yishuo",
         "text": "医说",
-        "iconPath": "static/uni.png",
-        "selectedIconPath": "static/uni.png"
+        "iconPath": "static/tabbar/医说.png",
+        "selectedIconPath": "static/tabbar/医说-选中.png"
       },
       {
         "pagePath": "pages/mine/mine",
         "text": "我的",
-        "iconPath": "static/uni.png",
-        "selectedIconPath": "static/uni.png"
+        "iconPath": "static/tabbar/我的.png",
+        "selectedIconPath": "static/tabbar/我的-选中.png"
       }
     ]
   }
