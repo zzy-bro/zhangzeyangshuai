@@ -36,6 +36,127 @@
         "navigationBarTitleText": "切换城市",
         "backgroundColor": "#F5F5F5"
       }
+    },
+    {
+      "path": "pages/mine/appointments",
+      "style": {
+        "navigationBarTitleText": "我的预约",
+        "navigationBarBackgroundColor": "#4a90e2",
+        "navigationBarTextStyle": "white"
+      }
+    },
+    {
+      "path": "pages/mine/patients",
+      "style": {
+        "navigationBarTitleText": "我的就诊人",
+        "navigationBarBackgroundColor": "#4a90e2",
+        "navigationBarTextStyle": "white"
+      }
+    },
+    {
+      "path": "pages/mine/consultations",
+      "style": {
+        "navigationBarTitleText": "我的咨询",
+        "navigationBarBackgroundColor": "#4a90e2",
+        "navigationBarTextStyle": "white"
+      }
+    },
+    {
+      "path": "pages/mine/favorites",
+      "style": {
+        "navigationBarTitleText": "我的收藏",
+        "navigationBarBackgroundColor": "#4a90e2",
+        "navigationBarTextStyle": "white"
+      }
+    },
+    {
+      "path": "pages/mine/help",
+      "style": {
+        "navigationBarTitleText": "帮助中心",
+        "navigationBarBackgroundColor": "#4a90e2",
+        "navigationBarTextStyle": "white"
+      }
+    },
+    {
+      "path": "pages/settings/settings",
+      "style": {
+        "navigationBarTitleText": "设置",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f3f5fb"
+      }
+    },
+    {
+      "path": "pages/settings/account/account",
+      "style": {
+        "navigationBarTitleText": "账号设置",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f3f5fb"
+      }
+    },
+    {
+      "path": "pages/settings/notification/notification",
+      "style": {
+        "navigationBarTitleText": "消息通知",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f3f5fb"
+      }
+    },
+    {
+      "path": "pages/settings/address/address",
+      "style": {
+        "navigationBarTitleText": "地址管理",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f3f5fb"
+      }
+    },
+    {
+      "path": "pages/settings/about/about",
+      "style": {
+        "navigationBarTitleText": "功能介绍",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f3f5fb"
+      }
+    },
+    {
+      "path": "pages/settings/legal",
+      "style": {
+        "navigationBarTitleText": "法律声明",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f3f5fb"
+      }
+    },
+    {
+      "path": "pages/settings/terms",
+      "style": {
+        "navigationBarTitleText": "用户服务协议",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f3f5fb"
+      }
+    },
+    {
+      "path": "pages/settings/privacy",
+      "style": {
+        "navigationBarTitleText": "隐私政策",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f3f5fb"
+      }
+    },
+    {
+      "path": "pages/settings/realname/realname",
+      "style": {
+        "navigationBarTitleText": "实名认证",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f3f5fb"
+      }
     }
   ],
   "globalStyle": {
