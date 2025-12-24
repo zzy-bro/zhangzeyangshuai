@@ -73,6 +73,9 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+// #ifdef H5 || MP-WEIXIN || APP-PLUS
+declare const getApp: any
+// #endif
 
 interface Patient {
   id: number
@@ -112,13 +115,6 @@ const openAgreement = () => {
 }
 
 const submitConsult = () => {
-  if (!activePatientId.value) {
-    uni.showToast({
-      title: '请选择咨询患者',
-      icon: 'none'
-    })
-    return
-  }
   if (hasVisited.value === null) {
     uni.showToast({
       title: '请选择是否就诊过',
@@ -128,12 +124,19 @@ const submitConsult = () => {
   }
   // 获取选中的患者信息
   const selectedPatient = patients.value.find(p => p.id === activePatientId.value)
+  if (!selectedPatient) {
+    uni.showToast({
+      title: '请选择咨询患者',
+      icon: 'none'
+    })
+    return
+  }
   // 将患者信息存储到全局
   const app = getApp()
-  if (app.globalData.consultData) {
-    app.globalData.consultData.patient = selectedPatient
-    app.globalData.consultData.hasVisited = hasVisited.value
-  }
+  app.globalData = app.globalData || {}
+  app.globalData.consultData = app.globalData.consultData || {}
+  app.globalData.consultData.patient = selectedPatient
+  app.globalData.consultData.hasVisited = hasVisited.value
   // 跳转到咨询会话页面
   uni.navigateTo({
     url: '/pages/online-consult/chat'

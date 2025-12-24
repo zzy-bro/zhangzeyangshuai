@@ -1,81 +1,83 @@
 <template>
-  <view class="mine-page">
-    <view class="header">
-      <view class="user-row">
-        <view class="avatar">头像</view>
-        <view class="user-info">
-          <view class="phone">158****1234</view>
-          <view class="role-tag">管理员</view>
+  <view class="mine-page bg-[#f6f7fb] min-h-screen pb-[60rpx]">
+    <view class="header bg-gradient-to-b from-[#4a90e2] to-[#287adf] px-[28rpx] pt-[32rpx] pb-[32rpx]">
+      <view class="user-row flex items-center justify-between" @click="goSettings">
+        <view class="avatar w-[84rpx] h-[84rpx] rounded-full bg-white flex items-center justify-center overflow-hidden">
+          <image :src="avatarUrl || defaultAvatar" mode="aspectFill" class="avatar-img w-full h-full" />
         </view>
-        <view class="actions">
-          <view class="action-icon" @click="goSettings">
+        <view class="user-info flex-1 ml-[20rpx] text-white">
+          <view class="phone text-[32rpx] font-bold">{{ displayPhone }}</view>
+          <view class="role-tag inline-flex items-center justify-center mt-[6rpx] px-[14rpx] py-[6rpx] rounded-full bg-white/20 text-[22rpx]">{{ nickname || '管理员' }}</view>
+        </view>
+        <view class="actions flex gap-[18rpx]">
+          <view class="action-icon flex items-center justify-center" @click="goSettings">
             <uni-icons type="gear" size="26" color="#111"></uni-icons>
           </view>
-          <view class="action-icon">
+          <view class="action-icon flex items-center justify-center">
             <uni-icons type="headphones" size="26" color="#111"></uni-icons>
           </view>
         </view>
       </view>
 
-      <view class="vip-card">
-        <view class="vip-left">
-          <view class="vip-title">健康VIP会员</view>
-          <view class="vip-sub">王静静大一号家庭管理 提供 免费专家问诊</view>
+      <view class="vip-card mt-[20rpx] bg-gradient-to-r from-[#f8d06b] to-[#dcb14a] rounded-[12rpx] px-[20rpx] py-[18rpx] flex items-center justify-between shadow-md">
+        <view class="vip-left text-[#5a3b05]">
+          <view class="vip-title font-bold text-[26rpx]">健康VIP会员</view>
+          <view class="vip-sub mt-[6rpx] text-[20rpx]">王静静大一号家庭管理 提供 免费专家问诊</view>
         </view>
-        <view class="vip-btn" @click="goVip">立即领取</view>
+        <view class="vip-btn px-[24rpx] py-[12rpx] bg-[#0070c0] text-white rounded-[16rpx] text-[22rpx] shadow" @click="goVip">立即领取</view>
       </view>
     </view>
 
-    <view class="section">
-      <view class="section-header">
-        <view class="section-title">我的预约</view>
-        <view class="section-link" @click="goAppointments('all')">查看全部</view>
+    <view class="section bg-white rounded-[8rpx] mx-[16rpx] my-[12rpx] px-[14rpx] pt-[18rpx] pb-[10rpx] shadow">
+      <view class="section-header flex items-center justify-between mb-[10rpx] px-[4rpx]">
+        <view class="section-title text-[28rpx] font-bold text-[#333]">我的预约</view>
+        <view class="section-link text-[22rpx] text-[#8f95a3]" @click="goAppointments('all')">查看全部</view>
       </view>
-      <view class="status-grid">
-        <view class="status-item" @click="goAppointments('pendingVisit')">
-          <view class="badge">1</view>
+      <view class="status-grid grid grid-cols-4 gap-[6rpx]">
+        <view class="status-item flex flex-col items-center relative py-[16rpx]" @click="goAppointments('pendingVisit')">
+          <view class="badge absolute top-[4rpx] left-[38rpx] min-w-[26rpx] h-[26rpx] px-[8rpx] rounded-full bg-[#e74c3c] text-white text-[18rpx] leading-[26rpx] text-center">1</view>
           <uni-icons type="plusempty" size="30" color="#1e73e8"></uni-icons>
-          <view class="status-text">待就诊</view>
+          <view class="status-text text-[22rpx] text-[#5b6070] mt-[6rpx]">待就诊</view>
         </view>
-        <view class="status-item" @click="goAppointments('pendingRate')">
+        <view class="status-item flex flex-col items-center relative py-[16rpx]" @click="goAppointments('pendingRate')">
           <uni-icons type="checkbox" size="30" color="#1e73e8"></uni-icons>
-          <view class="status-text">待评价</view>
+          <view class="status-text text-[22rpx] text-[#5b6070] mt-[6rpx]">待评价</view>
         </view>
-        <view class="status-item" @click="goAppointments('rated')">
+        <view class="status-item flex flex-col items-center relative py-[16rpx]" @click="goAppointments('rated')">
           <uni-icons type="compose" size="30" color="#1e73e8"></uni-icons>
-          <view class="status-text">已评价</view>
+          <view class="status-text text-[22rpx] text-[#5b6070] mt-[6rpx]">已评价</view>
         </view>
-        <view class="status-item" @click="goAppointments('history')">
+        <view class="status-item flex flex-col items-center relative py-[16rpx]" @click="goAppointments('history')">
           <uni-icons type="calendar" size="30" color="#1e73e8"></uni-icons>
-          <view class="status-text">历史</view>
+          <view class="status-text text-[22rpx] text-[#5b6070] mt-[6rpx]">历史</view>
         </view>
       </view>
     </view>
 
-    <view class="list-card">
-      <view class="list-item" @click="goPatients">
-        <view class="left">
+    <view class="list-card bg-white rounded-[10rpx] mx-[16rpx] mb-[10rpx] shadow">
+      <view class="list-item flex items-center justify-between px-[16rpx] py-[18rpx] border-b border-[#f1f2f6]" @click="goPatients">
+        <view class="left flex items-center gap-[14rpx] text-[#333] text-[26rpx]">
           <uni-icons type="person" size="22" color="#1e73e8"></uni-icons>
           <text>我的就诊人</text>
         </view>
         <uni-icons type="arrowright" size="18" color="#A0A2A8"></uni-icons>
       </view>
-      <view class="list-item" @click="goConsultations">
-        <view class="left">
+      <view class="list-item flex items-center justify-between px-[16rpx] py-[18rpx] border-b border-[#f1f2f6]" @click="goConsultations">
+        <view class="left flex items-center gap-[14rpx] text-[#333] text-[26rpx]">
           <uni-icons type="chatboxes" size="22" color="#1e73e8"></uni-icons>
           <text>我的咨询</text>
         </view>
         <uni-icons type="arrowright" size="18" color="#A0A2A8"></uni-icons>
       </view>
-      <view class="list-item" @click="goFavorites">
-        <view class="left">
+      <view class="list-item flex items-center justify-between px-[16rpx] py-[18rpx] border-b border-[#f1f2f6]" @click="goFavorites">
+        <view class="left flex items-center gap-[14rpx] text-[#333] text-[26rpx]">
           <uni-icons type="heart" size="22" color="#1e73e8"></uni-icons>
           <text>我的收藏</text>
         </view>
         <uni-icons type="arrowright" size="18" color="#A0A2A8"></uni-icons>
       </view>
-      <view class="list-item" @click="goHelp">
-        <view class="left">
+      <view class="list-item flex items-center justify-between px-[16rpx] py-[18rpx]" @click="goHelp">
+        <view class="left flex items-center gap-[14rpx] text-[#333] text-[26rpx]">
           <uni-icons type="help" size="22" color="#1e73e8"></uni-icons>
           <text>帮助中心</text>
         </view>
@@ -83,14 +85,41 @@
       </view>
     </view>
 
-    <view class="floating-btn" @click="openService">
-      <text class="sun">☀️</text>
+    <view class="floating-btn fixed right-[30rpx] bottom-[160rpx] w-[96rpx] h-[96rpx] rounded-full bg-[#fff7e6] shadow-lg flex items-center justify-center" @click="openService">
+      <text class="sun text-[44rpx]">☀️</text>
     </view>
   </view>
 </template>
 
 <script>
 export default {
+  data() {
+    return {
+      defaultAvatar: 'https://dummyimage.com/200x200/4a90e2/ffffff&text=Avatar',
+      avatarUrl: '',
+      nickname: '',
+      phone: '158****1234'
+    };
+  },
+  computed: {
+    displayPhone() {
+      return this.phone ? this.phone.replace(/(\d{3})\d{4}(\d{4})/, '$1****$2') : '未绑定';
+    }
+  },
+  onShow() {
+    let profile = {};
+    try {
+      const cached = uni.getStorageSync('userProfile');
+      if (cached) profile = cached;
+    } catch (e) {}
+    if (!profile || Object.keys(profile).length === 0) {
+      const app = getApp && getApp();
+      profile = (app && app.globalData && app.globalData.userProfile) || {};
+    }
+    this.avatarUrl = profile.avatarUrl || this.defaultAvatar;
+    this.nickname = profile.nickname || this.nickname;
+    this.phone = profile.phone || this.phone;
+  },
   methods: {
     goVip() {
       uni.showToast({ title: '即将开通VIP', icon: 'none' });
@@ -152,6 +181,14 @@ export default {
   justify-content: center;
   font-size: 26rpx;
   font-weight: 600;
+  overflow: hidden;
+}
+
+.avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .user-info {

@@ -107,6 +107,9 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
+// #ifdef H5 || MP-WEIXIN || APP-PLUS
+declare const getApp: any
+// #endif
 
 interface PatientInfo {
   name: string
@@ -129,29 +132,31 @@ const currentVideoThumb = ref('')
 
 onMounted(() => {
   // 从全局数据获取病情描述和文件
-  const app = getApp()
-  if (app.globalData && app.globalData.consultData) {
-    const consultData = app.globalData.consultData
-    // 设置病情描述
-    if (consultData.description) {
-      symptomDescription.value = consultData.description
+  const app = getApp && getApp()
+  const consultData = app?.globalData?.consultData
+  if (!consultData) {
+    uni.showToast({ title: '未找到咨询数据', icon: 'none' })
+    return
+  }
+  // 设置病情描述
+  if (consultData.description) {
+    symptomDescription.value = consultData.description
+  }
+  // 设置患者信息
+  if (consultData.patient) {
+    patientInfo.value = {
+      name: consultData.patient.name,
+      gender: consultData.patient.gender,
+      age: consultData.patient.age
     }
-    // 设置患者信息
-    if (consultData.patient) {
-      patientInfo.value = {
-        name: consultData.patient.name,
-        gender: consultData.patient.gender,
-        age: consultData.patient.age
-      }
-    }
-    // 设置图片/视频（保留完整文件对象，包含 type 和 path/thumb）
-    if (consultData.files && consultData.files.length > 0) {
-      symptomImages.value = consultData.files.map((file: any) => ({
-        path: file.path,
-        thumb: file.thumb || file.path,
-        type: file.type || 'image'
-      }))
-    }
+  }
+  // 设置图片/视频（保留完整文件对象，包含 type 和 path/thumb）
+  if (consultData.files && consultData.files.length > 0) {
+    symptomImages.value = consultData.files.map((file: any) => ({
+      path: file.path,
+      thumb: file.thumb || file.path,
+      type: file.type || 'image'
+    }))
   }
 })
 
