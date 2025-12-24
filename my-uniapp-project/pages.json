@@ -7,6 +7,14 @@
         "navigationBarTitleText": "",
         "backgroundColor": "#FFFFFF"
       }
+    },
+    {
+      "path": "pages/city/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "切换城市",
+        "backgroundColor": "#F5F5F5"
+      }
     }
   ],
   "globalStyle": {
