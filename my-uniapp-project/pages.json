@@ -1,0 +1,110 @@
+{
+  "pages": [
+    {
+      "path": "pages/index/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "首页",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
+      "path": "pages/doctor/doctor",
+      "style": {
+        "navigationBarTitleText": "名医",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
+      "path": "pages/yishuo/yishuo",
+      "style": {
+        "navigationBarTitleText": "医说",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
+      "path": "pages/mine/mine",
+      "style": {
+        "navigationBarTitleText": "我的",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
+      "path": "pages/city/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "切换城市",
+        "backgroundColor": "#F5F5F5"
+      }
+    },
+    {
+      "path": "pages/doctor/department",
+      "style": {
+        "navigationBarTitleText": "科室选择",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
+      "path": "pages/doctor/disease",
+      "style": {
+        "navigationBarTitleText": "疾病选择",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
+      "path": "pages/doctor/detail",
+      "style": {
+        "navigationBarTitleText": "医生详情",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
+      "path": "pages/doctor/appointment",
+      "style": {
+        "navigationBarTitleText": "预约信息",
+        "backgroundColor": "#F5F6FA"
+      }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "white",
+    "navigationBarTitleText": "预约挂号平台",
+    "navigationBarBackgroundColor": "#4a90e2",
+    "backgroundColor": "#F5F5F5",
+    "app-plus": {
+      "background": "#F5F5F5"
+    }
+  },
+  "tabBar": {
+    "color": "#999999",
+    "selectedColor": "#4a90e2",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/index/index",
+        "text": "首页",
+        "iconPath": "static/tabbar/首页.png",
+        "selectedIconPath": "static/tabbar/首页-选中.png"
+      },
+      {
+        "pagePath": "pages/doctor/doctor",
+        "text": "名医",
+        "iconPath": "static/tabbar/名医.png",
+        "selectedIconPath": "static/tabbar/名医-选中.png"
+      },
+      {
+        "pagePath": "pages/yishuo/yishuo",
+        "text": "医说",
+        "iconPath": "static/tabbar/医说.png",
+        "selectedIconPath": "static/tabbar/医说-选中.png"
+      },
+      {
+        "pagePath": "pages/mine/mine",
+        "text": "我的",
+        "iconPath": "static/tabbar/我的.png",
+        "selectedIconPath": "static/tabbar/我的-选中.png"
+      }
+    ]
+  }
+}
