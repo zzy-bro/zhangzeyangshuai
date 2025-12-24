@@ -188,11 +188,10 @@ const switchTab = (tab: string) => {
   activeTab.value = tab
 }
 
-// 立即咨询
+// 立即咨询 -> 跳转在线问诊页面
 const handleConsult = () => {
-  uni.showToast({
-    title: '开始咨询',
-    icon: 'success'
+  uni.navigateTo({
+    url: '/pages/online-consult/index'
   })
 }
 
@@ -204,11 +203,10 @@ const handleAppointment = () => {
   })
 }
 
-// 在线问诊
+// 在线问诊 -> 同样跳转在线问诊页面
 const handleOnlineConsult = () => {
-  uni.showToast({
-    title: '在线问诊',
-    icon: 'none'
+  uni.navigateTo({
+    url: '/pages/online-consult/index'
   })
 }
 

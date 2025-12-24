@@ -7,6 +7,59 @@
         "navigationBarTitleText": "",
         "backgroundColor": "#FFFFFF"
       }
+    },
+    {
+      "path": "pages/online-consult/index",
+      "style": {
+        "navigationBarTitleText": "在线问诊",
+        "navigationBarBackgroundColor": "#FFFFFF",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#F6F7FB"
+      }
+    },
+    {
+      "path": "pages/online-consult/patient",
+      "style": {
+        "navigationBarTitleText": "在线问诊",
+        "navigationBarBackgroundColor": "#FFFFFF",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#F6F7FB"
+      }
+    },
+    {
+      "path": "pages/online-consult/chat",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "",
+        "backgroundColor": "#F6F7FB"
+      }
+    },
+    {
+      "path": "pages/doctor/index",
+      "style": {
+        "navigationBarTitleText": "名医",
+        "navigationBarBackgroundColor": "#FFFFFF",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#F5F5F5"
+      }
+    },
+    {
+      "path": "pages/medical-talk/index",
+      "style": {
+        "navigationBarTitleText": "医说",
+        "navigationBarBackgroundColor": "#FFFFFF",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#F5F5F5"
+      }
+    },
+    {
+      "path": "pages/mine/index",
+      "style": {
+        "navigationBarTitleText": "我的",
+        "navigationBarBackgroundColor": "#FFFFFF",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#F5F5F5"
+      }
     }
   ],
   "globalStyle": {
