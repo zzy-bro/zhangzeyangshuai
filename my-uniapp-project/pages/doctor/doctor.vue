@@ -96,13 +96,13 @@
     <view class="float-btn" @click="onFloatClick">
       <text class="float-icon">☀️</text>
     </view>
-  </view>
+	</view>
 </template>
 
 <script>
-export default {
-  data() {
-    return {
+	export default {
+		data() {
+			return {
       city: '北京',
       keyword: '',
       filters: ['综合排序', '科室', '疾病', '筛选'],
@@ -171,9 +171,9 @@ export default {
     // 如果有选中的疾病，应用筛选
     if (this.selectedDisease) {
       this.applyDiseaseFilter();
-    }
-  },
-  methods: {
+			}
+		},
+		methods: {
     chooseCity() {
       // 跳转到城市选择页
       uni.navigateTo({
