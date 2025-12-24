@@ -9,6 +9,7 @@
       }
     },
     {
+
       "path": "pages/online-consult/index",
       "style": {
         "navigationBarTitleText": "在线问诊",
@@ -32,6 +33,15 @@
         "navigationStyle": "custom",
         "navigationBarTitleText": "",
         "backgroundColor": "#F6F7FB"
+      }
+    },
+    {
+
+      "path": "pages/city/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "切换城市",
+        "backgroundColor": "#F5F5F5"
       }
     },
     {
