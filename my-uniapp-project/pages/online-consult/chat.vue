@@ -129,6 +129,7 @@ const currentVideoThumb = ref('')
 
 onMounted(() => {
   // 从全局数据获取病情描述和文件
+  // @ts-ignore
   const app = getApp()
   if (app.globalData && app.globalData.consultData) {
     const consultData = app.globalData.consultData
