@@ -9,6 +9,14 @@
       }
     },
     {
+      "path": "pages/specialty-hospital/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "专科专病",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
       "path": "pages/doctor/doctor",
       "style": {
         "navigationBarTitleText": "名医",
@@ -35,6 +43,22 @@
         "navigationStyle": "custom",
         "navigationBarTitleText": "切换城市",
         "backgroundColor": "#F5F5F5"
+      }
+    },
+    {
+      "path": "pages/hospital-detail/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "医院详情",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
+      "path": "pages/appointment/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "预约挂号",
+        "backgroundColor": "#FFFFFF"
       }
     },
     {

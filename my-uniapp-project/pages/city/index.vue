@@ -85,18 +85,18 @@ const currentCity = ref('北京')
 
 // 热门城市数据
 const hotCities = ref([
-  { id: 1, name: '北京' },
-  { id: 2, name: '上海' },
-  { id: 3, name: '广东' },
-  { id: 4, name: '湖北' },
-  { id: 5, name: '湖南' },
-  { id: 6, name: '江西' },
-  { id: 7, name: '重庆' },
-  { id: 8, name: '山西' },
-  { id: 9, name: '江苏' },
-  { id: 10, name: '浙江' },
-  { id: 11, name: '四川' },
-  { id: 12, name: '山东' }
+  { id: 1, name: '北京市' },
+  { id: 2, name: '上海市' },
+  { id: 3, name: '广东省' },
+  { id: 4, name: '湖北省' },
+  { id: 5, name: '湖南省' },
+  { id: 6, name: '江西省' },
+  { id: 7, name: '重庆市' },
+  { id: 8, name: '山西省' },
+  { id: 9, name: '江苏省' },
+  { id: 10, name: '浙江省' },
+  { id: 11, name: '四川省' },
+  { id: 12, name: '山东省' }
 ])
 
 // 全国城市数据

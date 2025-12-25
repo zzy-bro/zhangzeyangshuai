@@ -439,18 +439,16 @@ const selectHospital = (hospitalId: number) => {
 
 // 选择专科
 const selectSpecialty = (specialtyId: number) => {
-  uni.showToast({
-    title: '选择专科',
-    icon: 'none'
-  })
   console.log('选择专科ID:', specialtyId)
+  uni.navigateTo({
+    url: `/pages/specialty-hospital/index?specialtyId=${specialtyId}`
+  })
 }
 
 // 查看更多专科
 const viewMoreSpecialties = () => {
-  uni.showToast({
-    title: '查看更多',
-    icon: 'none'
+  uni.navigateTo({
+    url: '/pages/specialty-hospital/index'
   })
 }
 
@@ -612,10 +610,18 @@ function onShow() {
       align-items: center;
       gap: 8rpx;
       white-space: nowrap;
+      padding: 10rpx;
+      border-radius: 10rpx;
+      cursor: pointer;
+      
+      &:active {
+        background-color: #f5f5f5;
+      }
       
       .location-text {
         font-size: 28rpx;
         color: #333;
+        font-weight: bold;
       }
     }
     
