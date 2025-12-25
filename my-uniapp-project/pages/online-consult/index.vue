@@ -331,7 +331,7 @@ const handleVoiceInput = () => {
 
   // #ifdef APP-PLUS || MP-WEIXIN
   try {
-    const recorderManager = uni.getRecorderManager()
+    const recorderManager = uni.createRecorderManager()
     if (!recording.value) {
       recording.value = true
       recorderManager.start({
@@ -347,7 +347,7 @@ const handleVoiceInput = () => {
         icon: 'none'
       })
     } else {
-      const rm = uni.getRecorderManager()
+      const rm = uni.createRecorderManager()
       rm.stop()
     }
   } catch (e) {
@@ -374,6 +374,7 @@ const goNext = () => {
     return
   }
   // 将病情描述和文件数据存储到全局，供后续页面使用
+  // @ts-ignore
   const app = getApp()
   // H5环境下，File对象无法序列化，需要特殊处理
   // #ifdef H5
