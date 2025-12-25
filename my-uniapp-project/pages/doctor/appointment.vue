@@ -361,7 +361,10 @@ export default {
 .content {
   flex: 1;
   padding: 24rpx;
+  padding-left: 24rpx;
+  padding-right: 24rpx;
   padding-bottom: 160rpx;
+  box-sizing: border-box;
 }
 
 .doctor-card {
@@ -512,6 +515,8 @@ export default {
   display: flex;
   flex-wrap: wrap;
   gap: 16rpx;
+  margin: 0;
+  padding: 0;
 }
 
 .patient-card {
@@ -701,9 +706,12 @@ export default {
   left: 0;
   right: 0;
   padding: 20rpx 24rpx;
+  padding-left: 24rpx;
+  padding-right: 24rpx;
   padding-bottom: calc(20rpx + env(safe-area-inset-bottom));
   background-color: #ffffff;
   border-top: 1rpx solid #f0f0f0;
+  box-sizing: border-box;
 }
 
 .book-btn {

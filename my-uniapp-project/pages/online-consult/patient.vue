@@ -129,6 +129,7 @@ const submitConsult = () => {
   // 获取选中的患者信息
   const selectedPatient = patients.value.find(p => p.id === activePatientId.value)
   // 将患者信息存储到全局
+  // @ts-ignore
   const app = getApp()
   if (app.globalData.consultData) {
     app.globalData.consultData.patient = selectedPatient

@@ -184,6 +184,32 @@
         "navigationBarTextStyle": "black",
         "backgroundColor": "#f3f5fb"
       }
+    },
+    {
+      "path": "pages/online-consult/index",
+      "style": {
+        "navigationBarTitleText": "在线问诊",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f6f7fb"
+      }
+    },
+    {
+      "path": "pages/online-consult/patient",
+      "style": {
+        "navigationBarTitleText": "选择就诊人",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f6f7fb"
+      }
+    },
+    {
+      "path": "pages/online-consult/chat",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "在线咨询",
+        "backgroundColor": "#f6f7fb"
+      }
     }
   ],
   "globalStyle": {
