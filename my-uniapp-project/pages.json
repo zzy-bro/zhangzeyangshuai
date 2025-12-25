@@ -38,6 +38,34 @@
       }
     },
     {
+      "path": "pages/doctor/department",
+      "style": {
+        "navigationBarTitleText": "科室选择",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
+      "path": "pages/doctor/disease",
+      "style": {
+        "navigationBarTitleText": "疾病选择",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
+      "path": "pages/doctor/detail",
+      "style": {
+        "navigationBarTitleText": "医生详情",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
+      "path": "pages/doctor/appointment",
+      "style": {
+        "navigationBarTitleText": "预约信息",
+        "backgroundColor": "#F5F6FA"
+      }
+    },
+    {
       "path": "pages/mine/appointments",
       "style": {
         "navigationBarTitleText": "我的预约",

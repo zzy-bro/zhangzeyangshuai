@@ -91,20 +91,13 @@
 </template>
 
 <script>
-import ThemeToggle from '@/components/ThemeToggle.vue';
-import { getCurrentTheme } from '@/utils/theme.js';
-
 export default {
-  components: {
-    ThemeToggle
-  },
   data() {
     return {
       defaultAvatar: 'https://dummyimage.com/200x200/4a90e2/ffffff&text=Avatar',
       avatarUrl: '',
       nickname: '',
-      phone: '158****1234',
-      theme: getCurrentTheme()
+      phone: '158****1234'
     };
   },
   computed: {
@@ -113,9 +106,6 @@ export default {
     }
   },
   onShow() {
-    // 监听主题变更
-    uni.$on('themeChange', this.updateTheme);
-    
     let profile = {};
     try {
       const cached = uni.getStorageSync('userProfile');
@@ -153,10 +143,6 @@ export default {
     },
     openService() {
       uni.showToast({ title: '联系客服', icon: 'none' });
-    },
-    updateTheme(theme) {
-      this.theme = theme || getCurrentTheme();
-      this.$forceUpdate();
     }
   }
 };
@@ -165,9 +151,8 @@ export default {
 <style lang="scss">
 .mine-page {
   min-height: 100vh;
-  background: var(--bg-color, #f6f7fb);
+  background: #f6f7fb;
   padding-bottom: 60rpx;
-  transition: background-color 0.3s ease;
 }
 
 .header {
@@ -273,12 +258,11 @@ export default {
 }
 
 .section {
-  background: var(--card-bg, #fff);
+  background: #fff;
   margin: 12rpx 16rpx 12rpx;
   border-radius: 8rpx;
   padding: 18rpx 14rpx 10rpx;
-  box-shadow: 0 6rpx 14rpx var(--shadow-color, rgba(0, 0, 0, 0.04));
-  transition: background-color 0.3s ease, box-shadow 0.3s ease;
+  box-shadow: 0 6rpx 14rpx rgba(0, 0, 0, 0.04);
 }
 
 .section-header {
@@ -292,14 +276,12 @@ export default {
 .section-title {
   font-size: 28rpx;
   font-weight: 700;
-  color: var(--text-color, #333);
-  transition: color 0.3s ease;
+  color: #333;
 }
 
 .section-link {
   font-size: 22rpx;
-  color: var(--text-color-secondary, #8f95a3);
-  transition: color 0.3s ease;
+  color: #8f95a3;
 }
 
 .status-grid {
@@ -339,26 +321,23 @@ export default {
 
 .status-text {
   font-size: 22rpx;
-  color: var(--text-color-secondary, #5b6070);
+  color: #5b6070;
   margin-top: 6rpx;
-  transition: color 0.3s ease;
 }
 
 .list-card {
-  background: var(--card-bg, #fff);
+  background: #fff;
   margin: 0 16rpx 10rpx;
   border-radius: 10rpx;
-  box-shadow: 0 6rpx 14rpx var(--shadow-color, rgba(0, 0, 0, 0.04));
-  transition: background-color 0.3s ease, box-shadow 0.3s ease;
+  box-shadow: 0 6rpx 14rpx rgba(0, 0, 0, 0.04);
 }
 
 .list-item {
   padding: 18rpx 16rpx;
-  border-bottom: 1rpx solid var(--border-color, #f1f2f6);
+  border-bottom: 1rpx solid #f1f2f6;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  transition: border-color 0.3s ease;
 }
 
 .list-item:last-child {
@@ -369,9 +348,8 @@ export default {
   display: flex;
   align-items: center;
   gap: 14rpx;
-  color: var(--text-color, #333);
+  color: #333;
   font-size: 26rpx;
-  transition: color 0.3s ease;
 }
 
 .floating-btn {
