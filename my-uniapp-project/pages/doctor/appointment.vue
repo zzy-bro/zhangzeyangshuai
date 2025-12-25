@@ -214,10 +214,7 @@ export default {
       this.appointmentInfo.fee = parseInt(decodeURIComponent(options.fee)) || 318;
     }
     
-    // 初始化时，如果有选中的就诊人，自动填充手机号
-    if (this.patientList.length > 0 && this.patientList[this.selectedPatientIndex].phone) {
-      this.phoneNumber = this.patientList[this.selectedPatientIndex].phone;
-    }
+    // 初始化时，不自动填充手机号，让用户自己输入
   },
   methods: {
     initDefaultDoctor() {
@@ -231,10 +228,7 @@ export default {
     },
     selectPatient(index) {
       this.selectedPatientIndex = index;
-      // 选择就诊人时，自动填充手机号（如果有）
-      if (this.patientList[index] && this.patientList[index].phone) {
-        this.phoneNumber = this.patientList[index].phone;
-      }
+      // 选择就诊人时，不自动填充手机号，让用户自己输入
     },
     addPatient() {
       uni.showToast({
