@@ -32,8 +32,17 @@ import { getCurrentTheme } from '@/utils/theme.js';
 		},
 		methods: {
 		updateTheme(theme) {
-			this.theme = theme || getCurrentTheme();
-			this.$forceUpdate();
+			try {
+				this.theme = theme || getCurrentTheme();
+				this.$nextTick(() => {
+					if (this.$forceUpdate && typeof this.$forceUpdate === 'function') {
+						this.$forceUpdate();
+					}
+				});
+			} catch (e) {
+				console.warn('主题更新失败:', e);
+				this.theme = getCurrentTheme();
+			}
 		}
 		}
 	}
@@ -42,9 +51,12 @@ import { getCurrentTheme } from '@/utils/theme.js';
 <style lang="scss">
 .page {
 	min-height: 100vh;
-	background-color: var(--bg-color, #f3f5fb);
+	background-color: var(--bg-color);
 	padding: 40rpx;
+	padding-left: 40rpx;
+	padding-right: 40rpx;
 	transition: background-color 0.3s ease;
+	box-sizing: border-box;
 }
 
 .content {

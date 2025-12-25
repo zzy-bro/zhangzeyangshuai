@@ -410,9 +410,8 @@ const switchTab = (tab: string) => {
 
 // 立即咨询
 const handleConsult = () => {
-  uni.showToast({
-    title: '开始咨询',
-    icon: 'success'
+  uni.navigateTo({
+    url: '/pages/online-consult/index'
   })
 }
 
@@ -426,9 +425,8 @@ const handleAppointment = () => {
 
 // 在线问诊
 const handleOnlineConsult = () => {
-  uni.showToast({
-    title: '在线问诊',
-    icon: 'none'
+  uni.navigateTo({
+    url: '/pages/online-consult/index'
   })
 }
 
@@ -592,6 +590,9 @@ function onShow() {
     justify-content: space-between;
     align-items: center;
     padding: 10rpx 30rpx;
+    padding-left: 30rpx;
+    padding-right: 30rpx;
+    box-sizing: border-box;
     font-size: 24rpx;
     height: 60rpx;
     
@@ -613,6 +614,9 @@ function onShow() {
     display: flex;
     align-items: center;
     padding: 20rpx 30rpx;
+    padding-left: 30rpx;
+    padding-right: 30rpx;
+    box-sizing: border-box;
     gap: 20rpx;
     
     .location {
@@ -724,7 +728,13 @@ function onShow() {
   display: flex;
   gap: 20rpx;
   padding: 0 30rpx;
+  padding-left: 30rpx;
+  padding-right: 30rpx;
+  box-sizing: border-box;
+  padding-left: 30rpx;
+  padding-right: 30rpx;
   margin-bottom: 40rpx;
+  box-sizing: border-box;
   
   .service-card {
     flex: 1;
@@ -795,6 +805,9 @@ function onShow() {
   
   .section-header {
     padding: 0 30rpx 20rpx;
+    padding-left: 30rpx;
+    padding-right: 30rpx;
+    box-sizing: border-box;
     
     .section-title {
       font-size: 36rpx;
@@ -836,6 +849,9 @@ function onShow() {
   .hospital-scroll {
     white-space: nowrap;
     padding: 0 30rpx;
+  padding-left: 30rpx;
+  padding-right: 30rpx;
+  box-sizing: border-box;
     /* 隐藏滚动条 */
     ::-webkit-scrollbar {
       display: none;
@@ -973,6 +989,9 @@ function onShow() {
   
   .doctor-tabs {
     padding: 0 30rpx 20rpx;
+    padding-left: 30rpx;
+    padding-right: 30rpx;
+    box-sizing: border-box;
     
     .tabs-scroll {
       white-space: nowrap;
@@ -1005,6 +1024,9 @@ function onShow() {
   
   .doctor-list {
     padding: 0 30rpx;
+  padding-left: 30rpx;
+  padding-right: 30rpx;
+  box-sizing: border-box;
     
     .doctor-card {
       background: var(--card-bg, #fff);
