@@ -92,26 +92,66 @@
       </view>
     </scroll-view>
 
-    <!-- 右下角悬浮按钮 -->
-    <view class="float-btn" @click="onFloatClick">
-      <text class="float-icon">☀️</text>
-    </view>
+    <!-- 主题切换按钮 -->
+    <ThemeToggle />
 	</view>
 </template>
 
 <script>
-	export default {
-		data() {
-			return {
-				
-			}
-		},
-		methods: {
-			
+import ThemeToggle from '@/components/ThemeToggle.vue';
+import { getCurrentTheme } from '@/utils/theme.js';
+
+export default {
+	components: {
+		ThemeToggle
+	},
+	data() {
+		return {
+			theme: getCurrentTheme()
+		}
+	},
+	onShow() {
+		// 监听主题变更
+		uni.$on('themeChange', this.updateTheme);
+	},
+	onHide() {
+		uni.$off('themeChange', this.updateTheme);
+	},
+	methods: {
+		updateTheme(theme) {
+			this.theme = theme || getCurrentTheme();
+			this.$forceUpdate();
 		}
 	}
+}
 </script>
 
-<style>
+<style lang="scss">
+.page {
+	min-height: 100vh;
+	background-color: var(--bg-color, #f3f5fb);
+	padding: 40rpx;
+	transition: background-color 0.3s ease;
+}
 
+.content {
+	text-align: center;
+	padding-top: 200rpx;
+}
+
+.title {
+	font-size: 48rpx;
+	font-weight: bold;
+	color: var(--text-color, #333);
+	display: block;
+	margin-bottom: 20rpx;
+	transition: color 0.3s ease;
+}
+
+.desc {
+	font-size: 28rpx;
+	color: var(--text-color-secondary, #666);
+	display: block;
+	transition: color 0.3s ease;
+}
 </style>

@@ -163,8 +163,8 @@ export default {
 
         if (res.success && res.verified) {
           // 认证成功，保存到本地和全局
-          const app = getApp();
-          app.globalData = app.globalData || {};
+      const app = getApp();
+      app.globalData = app.globalData || {};
           
           // 确保 userProfile 对象存在
           if (!app.globalData.userProfile) {
@@ -249,11 +249,11 @@ export default {
             this.realname = '';
             this.idCard = '';
             const app = getApp();
-            const profile = app.globalData.userProfile || {};
+      const profile = app.globalData.userProfile || {};
             profile.authStatus = '未认证';
-            app.globalData.userProfile = profile;
-            try {
-              uni.setStorageSync('userProfile', profile);
+      app.globalData.userProfile = profile;
+      try {
+        uni.setStorageSync('userProfile', profile);
             } catch (e) {
               console.error('保存用户信息失败:', e);
             }
@@ -429,7 +429,7 @@ export default {
   &.btn-disabled {
     opacity: 0.6;
     pointer-events: none;
-  }
+}
 }
 </style>
  

@@ -34,11 +34,42 @@ export default {
       this.isDark = newTheme.name === 'dark';
       
       // 添加切换动画反馈
-      uni.vibrateShort && uni.vibrateShort();
+      if (uni.vibrateShort) {
+        try {
+          uni.vibrateShort();
+        } catch (e) {
+          // 忽略震动失败
+        }
+      }
+      
+      // 强制更新所有页面样式
+      this.$nextTick(() => {
+        // 更新当前组件
+        this.$forceUpdate();
+        
+        // 更新所有页面实例（小程序/APP环境）
+        try {
+          // @ts-ignore
+          const pages = getCurrentPages();
+          if (pages && Array.isArray(pages)) {
+            pages.forEach(page => {
+              if (page.$vm && typeof page.$vm.$forceUpdate === 'function') {
+                page.$vm.$forceUpdate();
+              }
+            });
+          }
+        } catch (e) {
+          // 静默处理
+        }
+      });
     },
     updateTheme() {
       const theme = getCurrentTheme();
       this.isDark = theme.name === 'dark';
+      // 强制更新组件
+      this.$nextTick(() => {
+        this.$forceUpdate();
+      });
     }
   }
 };

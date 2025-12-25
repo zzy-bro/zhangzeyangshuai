@@ -14,14 +14,14 @@
 import ThemeToggle from '@/components/ThemeToggle.vue';
 import { getCurrentTheme } from '@/utils/theme.js';
 
-export default {
+	export default {
 	components: {
 		ThemeToggle
 	},
-	data() {
-		return {
+		data() {
+			return {
 			theme: getCurrentTheme()
-		}
+			}
 	},
 	onShow() {
 		// 监听主题变更
@@ -29,14 +29,14 @@ export default {
 	},
 	onHide() {
 		uni.$off('themeChange', this.updateTheme);
-	},
-	methods: {
+		},
+		methods: {
 		updateTheme(theme) {
 			this.theme = theme || getCurrentTheme();
 			this.$forceUpdate();
 		}
+		}
 	}
-}
 </script>
 
 <style lang="scss">
