@@ -1,5 +1,5 @@
 <template>
-  <view class="mine-page bg-[#f6f7fb] min-h-screen pb-[60rpx]">
+  <view class="mine-page min-h-screen pb-[60rpx]">
     <view class="header bg-gradient-to-b from-[#4a90e2] to-[#287adf] px-[28rpx] pt-[32rpx] pb-[32rpx]">
       <view class="user-row flex items-center justify-between" @click="goSettings">
         <view class="avatar w-[84rpx] h-[84rpx] rounded-full bg-white flex items-center justify-center overflow-hidden">
@@ -11,10 +11,10 @@
         </view>
         <view class="actions flex gap-[18rpx]">
           <view class="action-icon flex items-center justify-center" @click="goSettings">
-            <uni-icons type="gear" size="26" color="#111"></uni-icons>
+            <uni-icons type="gear" size="26" color="#ffffff"></uni-icons>
           </view>
           <view class="action-icon flex items-center justify-center">
-            <uni-icons type="headphones" size="26" color="#111"></uni-icons>
+            <uni-icons type="headphones" size="26" color="#ffffff"></uni-icons>
           </view>
         </view>
       </view>
@@ -28,60 +28,60 @@
       </view>
     </view>
 
-    <view class="section bg-white rounded-[8rpx] mx-[16rpx] my-[12rpx] px-[14rpx] pt-[18rpx] pb-[10rpx] shadow">
+    <view class="section rounded-[8rpx] mx-[16rpx] my-[12rpx] px-[14rpx] pt-[18rpx] pb-[10rpx] shadow">
       <view class="section-header flex items-center justify-between mb-[10rpx] px-[4rpx]">
-        <view class="section-title text-[28rpx] font-bold text-[#333]">我的预约</view>
-        <view class="section-link text-[22rpx] text-[#8f95a3]" @click="goAppointments('all')">查看全部</view>
+        <view class="section-title text-[28rpx] font-bold">我的预约</view>
+        <view class="section-link text-[22rpx]" @click="goAppointments('all')">查看全部</view>
       </view>
       <view class="status-grid grid grid-cols-4 gap-[6rpx]">
         <view class="status-item flex flex-col items-center relative py-[16rpx]" @click="goAppointments('pendingVisit')">
           <view class="badge absolute top-[4rpx] left-[38rpx] min-w-[26rpx] h-[26rpx] px-[8rpx] rounded-full bg-[#e74c3c] text-white text-[18rpx] leading-[26rpx] text-center">1</view>
-          <uni-icons type="plusempty" size="30" color="#1e73e8"></uni-icons>
-          <view class="status-text text-[22rpx] text-[#5b6070] mt-[6rpx]">待就诊</view>
+          <uni-icons type="plusempty" size="30" :color="theme.primaryColor"></uni-icons>
+          <view class="status-text text-[22rpx] mt-[6rpx]">待就诊</view>
         </view>
         <view class="status-item flex flex-col items-center relative py-[16rpx]" @click="goAppointments('pendingRate')">
-          <uni-icons type="checkbox" size="30" color="#1e73e8"></uni-icons>
-          <view class="status-text text-[22rpx] text-[#5b6070] mt-[6rpx]">待评价</view>
+          <uni-icons type="checkbox" size="30" :color="theme.primaryColor"></uni-icons>
+          <view class="status-text text-[22rpx] mt-[6rpx]">待评价</view>
         </view>
         <view class="status-item flex flex-col items-center relative py-[16rpx]" @click="goAppointments('rated')">
-          <uni-icons type="compose" size="30" color="#1e73e8"></uni-icons>
-          <view class="status-text text-[22rpx] text-[#5b6070] mt-[6rpx]">已评价</view>
+          <uni-icons type="compose" size="30" :color="theme.primaryColor"></uni-icons>
+          <view class="status-text text-[22rpx] mt-[6rpx]">已评价</view>
         </view>
         <view class="status-item flex flex-col items-center relative py-[16rpx]" @click="goAppointments('history')">
-          <uni-icons type="calendar" size="30" color="#1e73e8"></uni-icons>
-          <view class="status-text text-[22rpx] text-[#5b6070] mt-[6rpx]">历史</view>
+          <uni-icons type="calendar" size="30" :color="theme.primaryColor"></uni-icons>
+          <view class="status-text text-[22rpx] mt-[6rpx]">历史</view>
         </view>
       </view>
     </view>
 
-    <view class="list-card bg-white rounded-[10rpx] mx-[16rpx] mb-[10rpx] shadow">
-      <view class="list-item flex items-center justify-between px-[16rpx] py-[18rpx] border-b border-[#f1f2f6]" @click="goPatients">
-        <view class="left flex items-center gap-[14rpx] text-[#333] text-[26rpx]">
-          <uni-icons type="person" size="22" color="#1e73e8"></uni-icons>
+    <view class="list-card rounded-[10rpx] mx-[16rpx] mb-[10rpx] shadow">
+      <view class="list-item flex items-center justify-between px-[16rpx] py-[18rpx]" @click="goPatients">
+        <view class="left flex items-center gap-[14rpx] text-[26rpx]">
+          <uni-icons type="person" size="22" :color="theme.primaryColor"></uni-icons>
           <text>我的就诊人</text>
         </view>
-        <uni-icons type="arrowright" size="18" color="#A0A2A8"></uni-icons>
+        <uni-icons type="arrowright" size="18" :color="theme.textColorTertiary"></uni-icons>
       </view>
-      <view class="list-item flex items-center justify-between px-[16rpx] py-[18rpx] border-b border-[#f1f2f6]" @click="goConsultations">
-        <view class="left flex items-center gap-[14rpx] text-[#333] text-[26rpx]">
-          <uni-icons type="chatboxes" size="22" color="#1e73e8"></uni-icons>
+      <view class="list-item flex items-center justify-between px-[16rpx] py-[18rpx]" @click="goConsultations">
+        <view class="left flex items-center gap-[14rpx] text-[26rpx]">
+          <uni-icons type="chatboxes" size="22" :color="theme.primaryColor"></uni-icons>
           <text>我的咨询</text>
         </view>
-        <uni-icons type="arrowright" size="18" color="#A0A2A8"></uni-icons>
+        <uni-icons type="arrowright" size="18" :color="theme.textColorTertiary"></uni-icons>
       </view>
-      <view class="list-item flex items-center justify-between px-[16rpx] py-[18rpx] border-b border-[#f1f2f6]" @click="goFavorites">
-        <view class="left flex items-center gap-[14rpx] text-[#333] text-[26rpx]">
-          <uni-icons type="heart" size="22" color="#1e73e8"></uni-icons>
+      <view class="list-item flex items-center justify-between px-[16rpx] py-[18rpx]" @click="goFavorites">
+        <view class="left flex items-center gap-[14rpx] text-[26rpx]">
+          <uni-icons type="heart" size="22" :color="theme.primaryColor"></uni-icons>
           <text>我的收藏</text>
         </view>
-        <uni-icons type="arrowright" size="18" color="#A0A2A8"></uni-icons>
+        <uni-icons type="arrowright" size="18" :color="theme.textColorTertiary"></uni-icons>
       </view>
       <view class="list-item flex items-center justify-between px-[16rpx] py-[18rpx]" @click="goHelp">
-        <view class="left flex items-center gap-[14rpx] text-[#333] text-[26rpx]">
-          <uni-icons type="help" size="22" color="#1e73e8"></uni-icons>
+        <view class="left flex items-center gap-[14rpx] text-[26rpx]">
+          <uni-icons type="help" size="22" :color="theme.primaryColor"></uni-icons>
           <text>帮助中心</text>
         </view>
-        <uni-icons type="arrowright" size="18" color="#A0A2A8"></uni-icons>
+        <uni-icons type="arrowright" size="18" :color="theme.textColorTertiary"></uni-icons>
       </view>
     </view>
 
@@ -91,13 +91,20 @@
 </template>
 
 <script>
+import ThemeToggle from '@/components/ThemeToggle.vue';
+import { getCurrentTheme } from '@/utils/theme.js';
+
 export default {
+  components: {
+    ThemeToggle
+  },
   data() {
     return {
       defaultAvatar: 'https://dummyimage.com/200x200/4a90e2/ffffff&text=Avatar',
       avatarUrl: '',
       nickname: '',
-      phone: '158****1234'
+      phone: '158****1234',
+      theme: getCurrentTheme()
     };
   },
   computed: {
@@ -118,6 +125,13 @@ export default {
     this.avatarUrl = profile.avatarUrl || this.defaultAvatar;
     this.nickname = profile.nickname || this.nickname;
     this.phone = profile.phone || this.phone;
+    
+    // 监听主题变更
+    uni.$on('themeChange', this.updateTheme);
+    this.updateTheme();
+  },
+  onHide() {
+    uni.$off('themeChange', this.updateTheme);
   },
   methods: {
     goVip() {
@@ -143,6 +157,22 @@ export default {
     },
     openService() {
       uni.showToast({ title: '联系客服', icon: 'none' });
+    },
+    updateTheme(theme) {
+      try {
+        this.theme = theme || getCurrentTheme();
+        // 使用 $nextTick 确保在下一个渲染周期更新
+        this.$nextTick(() => {
+          // 仅在必要时强制更新
+          if (this.$forceUpdate && typeof this.$forceUpdate === 'function') {
+            this.$forceUpdate();
+          }
+        });
+      } catch (e) {
+        console.warn('主题更新失败:', e);
+        // 即使出错也更新主题数据
+        this.theme = getCurrentTheme();
+      }
     }
   }
 };
@@ -151,8 +181,9 @@ export default {
 <style lang="scss">
 .mine-page {
   min-height: 100vh;
-  background: #f6f7fb;
+  background-color: var(--bg-color);
   padding-bottom: 60rpx;
+  transition: background-color 0.3s ease;
 }
 
 .header {
@@ -258,11 +289,12 @@ export default {
 }
 
 .section {
-  background: #fff;
+  background-color: var(--card-bg);
   margin: 12rpx 16rpx 12rpx;
   border-radius: 8rpx;
   padding: 18rpx 14rpx 10rpx;
-  box-shadow: 0 6rpx 14rpx rgba(0, 0, 0, 0.04);
+  box-shadow: 0 6rpx 14rpx var(--shadow-color);
+  transition: background-color 0.3s ease, box-shadow 0.3s ease;
 }
 
 .section-header {
@@ -276,12 +308,14 @@ export default {
 .section-title {
   font-size: 28rpx;
   font-weight: 700;
-  color: #333;
+  color: var(--text-color);
+  transition: color 0.3s ease;
 }
 
 .section-link {
   font-size: 22rpx;
-  color: #8f95a3;
+  color: var(--text-color-secondary);
+  transition: color 0.3s ease;
 }
 
 .status-grid {
@@ -321,23 +355,26 @@ export default {
 
 .status-text {
   font-size: 22rpx;
-  color: #5b6070;
+  color: var(--text-color-secondary);
   margin-top: 6rpx;
+  transition: color 0.3s ease;
 }
 
 .list-card {
-  background: #fff;
+  background-color: var(--card-bg);
   margin: 0 16rpx 10rpx;
   border-radius: 10rpx;
-  box-shadow: 0 6rpx 14rpx rgba(0, 0, 0, 0.04);
+  box-shadow: 0 6rpx 14rpx var(--shadow-color);
+  transition: background-color 0.3s ease, box-shadow 0.3s ease;
 }
 
 .list-item {
   padding: 18rpx 16rpx;
-  border-bottom: 1rpx solid #f1f2f6;
+  border-bottom: 1rpx solid var(--border-color);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  transition: border-color 0.3s ease;
 }
 
 .list-item:last-child {
@@ -348,8 +385,9 @@ export default {
   display: flex;
   align-items: center;
   gap: 14rpx;
-  color: #333;
+  color: var(--text-color);
   font-size: 26rpx;
+  transition: color 0.3s ease;
 }
 
 .floating-btn {

@@ -63,6 +63,33 @@ export function setTheme(themeName) {
     // 设置页面主题属性（H5环境）
     if (typeof document !== 'undefined' && document.documentElement) {
       document.documentElement.setAttribute('data-theme', themeName);
+      // 动态设置 CSS 变量，确保样式立即生效
+      const theme = themes[themeName];
+      const root = document.documentElement;
+      root.style.setProperty('--bg-color', theme.bgColor);
+      root.style.setProperty('--card-bg', theme.cardBg);
+      root.style.setProperty('--text-color', theme.textColor);
+      root.style.setProperty('--text-color-secondary', theme.textColorSecondary);
+      root.style.setProperty('--text-color-tertiary', theme.textColorTertiary);
+      root.style.setProperty('--border-color', theme.borderColor);
+      root.style.setProperty('--primary-color', theme.primaryColor);
+      root.style.setProperty('--shadow-color', theme.shadowColor);
+    }
+    
+    // 小程序/APP 环境：通过页面实例设置样式
+    try {
+      const pages = getCurrentPages();
+      if (pages && pages.length > 0) {
+        const currentPage = pages[pages.length - 1];
+        const theme = themes[themeName];
+        // 小程序环境中，CSS 变量会在页面重新渲染时应用
+        // 这里触发页面更新
+        if (currentPage.$vm && currentPage.$vm.$forceUpdate) {
+          currentPage.$vm.$forceUpdate();
+        }
+      }
+    } catch (e) {
+      // 静默处理
     }
     
     // 更新TabBar样式（小程序/APP环境）
@@ -133,6 +160,16 @@ export function initTheme() {
   // 设置页面主题属性（H5环境）
   if (typeof document !== 'undefined' && document.documentElement) {
     document.documentElement.setAttribute('data-theme', theme.name);
+    // 动态设置 CSS 变量，确保样式立即生效
+    const root = document.documentElement;
+    root.style.setProperty('--bg-color', theme.bgColor);
+    root.style.setProperty('--card-bg', theme.cardBg);
+    root.style.setProperty('--text-color', theme.textColor);
+    root.style.setProperty('--text-color-secondary', theme.textColorSecondary);
+    root.style.setProperty('--text-color-tertiary', theme.textColorTertiary);
+    root.style.setProperty('--border-color', theme.borderColor);
+    root.style.setProperty('--primary-color', theme.primaryColor);
+    root.style.setProperty('--shadow-color', theme.shadowColor);
   }
   
   // 小程序/APP环境设置TabBar样式
