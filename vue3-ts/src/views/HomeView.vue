@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
+
+const router = useRouter()
 
 // 暗色模式状态
 const isDark = ref(false)
@@ -61,8 +65,10 @@ onUnmounted(() => {
 const handleMenuClick = (action: string) => {
   showUserMenu.value = false
   if (action === 'logout') {
-    // 这里可以添加退出登录的逻辑
-    console.log('退出登录')
+    // 退出登录
+    const authStore = useAuthStore()
+    authStore.logout()
+    router.push('/login')
   } else if (action === 'settings') {
     // 这里可以添加跳转到设置页面的逻辑
     console.log('打开设置')
@@ -87,19 +93,19 @@ const handleMenuClick = (action: string) => {
       </div>
       <div class="top-actions">
         <!-- 亮暗色切换按钮 -->
-        <button 
-          class="icon-btn" 
+        <button
+          class="icon-btn"
           aria-label="toggle theme"
           @click="toggleDarkMode"
           :title="isDark ? '切换到亮色模式' : '切换到暗色模式'"
         >
           {{ isDark ? '☀️' : '🌙' }}
         </button>
-        
+
         <!-- 消息按钮 -->
         <div class="messages-wrapper">
-          <button 
-            class="icon-btn messages-btn" 
+          <button
+            class="icon-btn messages-btn"
             aria-label="messages"
             @click.stop="showMessages = !showMessages"
             :class="{ 'has-unread': messages.some(m => m.unread) }"
@@ -107,7 +113,7 @@ const handleMenuClick = (action: string) => {
             💬
             <span v-if="messages.some(m => m.unread)" class="badge">{{ messages.filter(m => m.unread).length }}</span>
           </button>
-          
+
           <!-- 消息下拉列表 -->
           <div v-if="showMessages" class="messages-dropdown">
             <div class="dropdown-header">
@@ -115,8 +121,8 @@ const handleMenuClick = (action: string) => {
               <button class="clear-btn" @click="messages = messages.map(m => ({ ...m, unread: false }))">全部已读</button>
             </div>
             <div class="messages-list">
-              <div 
-                v-for="message in messages" 
+              <div
+                v-for="message in messages"
                 :key="message.id"
                 class="message-item"
                 :class="{ unread: message.unread }"
@@ -133,11 +139,11 @@ const handleMenuClick = (action: string) => {
             </div>
           </div>
         </div>
-        
+
         <!-- 个人信息按钮 -->
         <div class="user-menu-wrapper">
-          <button 
-            class="user-btn" 
+          <button
+            class="user-btn"
             aria-label="user"
             @click.stop="showUserMenu = !showUserMenu"
           >
@@ -145,7 +151,7 @@ const handleMenuClick = (action: string) => {
             <span class="user-name">叶**</span>
             <span class="chevron">▼</span>
           </button>
-          
+
           <!-- 个人信息下拉菜单 -->
           <div v-if="showUserMenu" class="user-dropdown">
             <div class="dropdown-item" @click="handleMenuClick('profile')">

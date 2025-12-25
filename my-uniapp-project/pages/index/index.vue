@@ -236,6 +236,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
+import { isAuthenticated, validateToken } from '@/utils/auth.js'
 
 interface Hospital {
   id: number
@@ -546,8 +547,28 @@ const loadCity = () => {
   }
 }
 
-// 页面加载时读取保存的城市
-onMounted(() => {
+// 页面加载时检查登录状态
+onMounted(async () => {
+  // 检查是否已登录
+  if (!isAuthenticated()) {
+    // 未登录，跳转到登录页
+    uni.reLaunch({
+      url: '/pages/login/login'
+    })
+    return
+  }
+
+  // 验证token是否有效
+  const isValid = await validateToken()
+  if (!isValid) {
+    // Token无效，跳转到登录页
+    uni.reLaunch({
+      url: '/pages/login/login'
+    })
+    return
+  }
+
+  // 已登录且token有效，继续加载页面数据
   loadCity()
 })
 
@@ -564,8 +585,25 @@ if (typeof uni !== 'undefined' && uni.$on) {
 // 页面显示时自动刷新城市（从城市选择页返回时会触发）
 // uni-app 会自动识别 onShow 生命周期钩子
 // @ts-ignore
-function onShow() {
+async function onShow() {
   loadCity()
+  // 检查登录状态，如果未登录则跳转到登录页
+  if (!isAuthenticated()) {
+    uni.reLaunch({
+      url: '/pages/login/login'
+    })
+    return
+  }
+
+  // 验证token是否有效
+  const isValid = await validateToken()
+  if (!isValid) {
+    // Token无效，跳转到登录页
+    uni.reLaunch({
+      url: '/pages/login/login'
+    })
+    return
+  }
 }
 </script>
 

@@ -36,6 +36,14 @@
         "navigationBarTitleText": "切换城市",
         "backgroundColor": "#F5F5F5"
       }
+    },
+    {
+      "path": "pages/login/login",
+      "style": {
+        "navigationBarTitleText": "登录",
+        "navigationStyle": "custom",
+        "backgroundColor": "#667eea"
+      }
     }
   ],
   "globalStyle": {
