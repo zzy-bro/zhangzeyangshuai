@@ -232,10 +232,14 @@
     </view>
 
   </view>
+  
+  <!-- 主题切换按钮 -->
+  <ThemeToggle />
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
+import ThemeToggle from '@/components/ThemeToggle.vue'
 
 interface Hospital {
   id: number
@@ -571,15 +575,17 @@ function onShow() {
 
 <style lang="scss">
 .container {
-  background-color: #ffffff;
+  background-color: var(--bg-color, #ffffff);
   min-height: 100vh;
   padding-bottom: 40rpx;
+  transition: background-color 0.3s ease;
 }
 
 // 顶部状态栏和头部
 .top-header {
-  background: #fff;
+  background: var(--card-bg, #fff);
   padding-top: var(--status-bar-height, 44px);
+  transition: background-color 0.3s ease;
   
   .status-bar {
     display: flex;
@@ -591,13 +597,15 @@ function onShow() {
     
     .time {
       font-weight: bold;
-      color: #333;
+      color: var(--text-color, #333);
+      transition: color 0.3s ease;
     }
     
     .status-icons {
       display: flex;
       gap: 10rpx;
-      color: #333;
+      color: var(--text-color, #333);
+      transition: color 0.3s ease;
     }
   }
   
@@ -615,7 +623,8 @@ function onShow() {
       
       .location-text {
         font-size: 28rpx;
-        color: #333;
+        color: var(--text-color, #333);
+        transition: color 0.3s ease;
       }
     }
     
@@ -623,19 +632,21 @@ function onShow() {
       flex: 1;
       display: flex;
       align-items: center;
-      background: #f5f5f5;
+      background: var(--bg-color, #f5f5f5);
       border-radius: 50rpx;
       padding: 16rpx 24rpx;
       gap: 12rpx;
+      transition: background-color 0.3s ease;
       
       .search-input {
         flex: 1;
         font-size: 26rpx;
-        color: #333;
+        color: var(--text-color, #333);
+        transition: color 0.3s ease;
       }
       
       .placeholder {
-        color: #999;
+        color: var(--text-color-tertiary, #999);
       }
     }
     
@@ -717,12 +728,13 @@ function onShow() {
   
   .service-card {
     flex: 1;
-    background: #fff;
+    background: var(--card-bg, #fff);
     border-radius: 20rpx;
     padding: 30rpx;
     position: relative;
     overflow: hidden;
-    box-shadow: 0 2rpx 12rpx rgba(0, 0, 0, 0.08);
+    box-shadow: 0 2rpx 12rpx var(--shadow-color, rgba(0, 0, 0, 0.08));
+    transition: background-color 0.3s ease, box-shadow 0.3s ease;
     
     .card-header {
       display: flex;
@@ -733,14 +745,16 @@ function onShow() {
       .card-title {
         font-size: 32rpx;
         font-weight: bold;
-        color: #333;
+        color: var(--text-color, #333);
+        transition: color 0.3s ease;
       }
     }
     
     .card-subtitle {
       font-size: 24rpx;
-      color: #666;
+      color: var(--text-color-secondary, #666);
       margin-bottom: 16rpx;
+      transition: color 0.3s ease;
     }
     
     .card-tag {
@@ -785,9 +799,10 @@ function onShow() {
     .section-title {
       font-size: 36rpx;
       font-weight: bold;
-      color: #333;
+      color: var(--text-color, #333);
       margin-bottom: 20rpx;
       display: block;
+      transition: color 0.3s ease;
     }
     
     .category-tabs {
@@ -803,13 +818,14 @@ function onShow() {
         display: inline-block;
         padding: 12rpx 24rpx;
         margin-right: 16rpx;
-        background: #f5f5f5;
+        background: var(--bg-color, #f5f5f5);
         border-radius: 30rpx;
         font-size: 26rpx;
-        color: #666;
+        color: var(--text-color-secondary, #666);
+        transition: background-color 0.3s ease, color 0.3s ease;
         
         &.active {
-          background: #4A90E2;
+          background: var(--primary-color, #4A90E2);
           color: #fff;
           font-weight: bold;
         }
@@ -831,10 +847,11 @@ function onShow() {
       display: inline-block;
       width: 280rpx;
       margin-right: 20rpx;
-      background: #fff;
+      background: var(--card-bg, #fff);
       border-radius: 16rpx;
       overflow: hidden;
-      box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.08);
+      box-shadow: 0 2rpx 8rpx var(--shadow-color, rgba(0, 0, 0, 0.08));
+      transition: background-color 0.3s ease, box-shadow 0.3s ease;
       
       .hospital-image {
         position: relative;
@@ -877,14 +894,16 @@ function onShow() {
           display: block;
           font-size: 28rpx;
           font-weight: bold;
-          color: #333;
+          color: var(--text-color, #333);
           margin-bottom: 8rpx;
+          transition: color 0.3s ease;
         }
         
         .hospital-appointments {
           display: block;
           font-size: 24rpx;
-          color: #999;
+          color: var(--text-color-tertiary, #999);
+          transition: color 0.3s ease;
         }
       }
     }
@@ -931,14 +950,16 @@ function onShow() {
         display: flex;
         align-items: center;
         justify-content: center;
-        background: #f8f9fa;
+        background: var(--bg-color, #f8f9fa);
         border-radius: 16rpx;
+        transition: background-color 0.3s ease;
       }
       
       .specialty-name {
         font-size: 24rpx;
-        color: #333;
+        color: var(--text-color, #333);
         text-align: center;
+        transition: color 0.3s ease;
       }
     }
   }
@@ -946,8 +967,9 @@ function onShow() {
 
 // 严选专家
 .doctor-section {
-  background-color: #f5f5f5;
+  background-color: var(--bg-color, #f5f5f5);
   padding: 30rpx 0 40rpx;
+  transition: background-color 0.3s ease;
   
   .doctor-tabs {
     padding: 0 30rpx 20rpx;
@@ -965,14 +987,15 @@ function onShow() {
         display: inline-block;
         padding: 12rpx 24rpx;
         margin-right: 16rpx;
-        background: #fff;
+        background: var(--card-bg, #fff);
         border-radius: 30rpx;
         font-size: 26rpx;
-        color: #666;
+        color: var(--text-color-secondary, #666);
         white-space: nowrap;
+        transition: background-color 0.3s ease, color 0.3s ease;
         
         &.active {
-          background: #4a90e2;
+          background: var(--primary-color, #4a90e2);
           color: #fff;
           font-weight: bold;
         }
@@ -984,12 +1007,13 @@ function onShow() {
     padding: 0 30rpx;
     
     .doctor-card {
-      background: #fff;
+      background: var(--card-bg, #fff);
       border-radius: 16rpx;
       padding: 30rpx;
       margin-bottom: 20rpx;
       position: relative;
       display: flex;
+      transition: background-color 0.3s ease;
       
       .doctor-avatar {
         width: 120rpx;
@@ -1037,40 +1061,47 @@ function onShow() {
           .doctor-name {
             font-size: 32rpx;
             font-weight: bold;
-            color: #333;
+            color: var(--text-color, #333);
             margin-right: 12rpx;
+            transition: color 0.3s ease;
           }
           
           .doctor-title {
             font-size: 24rpx;
-            color: #666;
+            color: var(--text-color-secondary, #666);
+            transition: color 0.3s ease;
           }
         }
         
         .doctor-hospital {
           font-size: 26rpx;
-          color: #333;
+          color: var(--text-color, #333);
           margin-bottom: 4rpx;
+          transition: color 0.3s ease;
         }
         
         .doctor-department {
           font-size: 24rpx;
-          color: #666;
+          color: var(--text-color-secondary, #666);
           margin-bottom: 12rpx;
+          transition: color 0.3s ease;
         }
         
         .doctor-specialties {
           font-size: 24rpx;
-          color: #666;
+          color: var(--text-color-secondary, #666);
           margin-bottom: 16rpx;
           line-height: 1.5;
+          transition: color 0.3s ease;
           
           .specialties-label {
-            color: #666;
+            color: var(--text-color-secondary, #666);
+            transition: color 0.3s ease;
           }
           
           .specialties-text {
-            color: #333;
+            color: var(--text-color, #333);
+            transition: color 0.3s ease;
           }
         }
         
@@ -1085,7 +1116,8 @@ function onShow() {
             
             .action-text {
               font-size: 24rpx;
-              color: #4a90e2;
+              color: var(--primary-color, #4a90e2);
+              transition: color 0.3s ease;
             }
           }
         }
@@ -1097,7 +1129,8 @@ function onShow() {
 // 医说
 .medical-talk-section {
   padding: 40rpx 30rpx;
-  background-color: #fff;
+  background-color: var(--card-bg, #fff);
+  transition: background-color 0.3s ease;
   
   .section-header-row {
     display: flex;
@@ -1108,23 +1141,26 @@ function onShow() {
     .section-title {
       font-size: 36rpx;
       font-weight: bold;
-      color: #333;
+      color: var(--text-color, #333);
+      transition: color 0.3s ease;
     }
     
     .view-more {
       font-size: 26rpx;
-      color: #999;
+      color: var(--text-color-tertiary, #999);
+      transition: color 0.3s ease;
     }
   }
   
   .article-list {
     .article-card {
-      background: #fff;
+      background: var(--card-bg, #fff);
       border-radius: 16rpx;
       padding: 30rpx;
       margin-bottom: 20rpx;
       display: flex;
-      box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.05);
+      box-shadow: 0 2rpx 8rpx var(--shadow-color, rgba(0, 0, 0, 0.05));
+      transition: background-color 0.3s ease, box-shadow 0.3s ease;
       
       .article-content {
         flex: 1;
@@ -1134,19 +1170,20 @@ function onShow() {
         .article-title {
           font-size: 30rpx;
           font-weight: bold;
-          color: #333;
+          color: var(--text-color, #333);
           line-height: 1.5;
           margin-bottom: 12rpx;
           display: -webkit-box;
           -webkit-box-orient: vertical;
           -webkit-line-clamp: 2;
+          transition: color 0.3s ease;
           line-clamp: 2;
           overflow: hidden;
         }
         
         .article-subtitle {
           font-size: 24rpx;
-          color: #999;
+          color: var(--text-color-tertiary, #999);
           line-height: 1.5;
           margin-bottom: 16rpx;
           display: -webkit-box;
@@ -1154,6 +1191,7 @@ function onShow() {
           -webkit-line-clamp: 1;
           line-clamp: 1;
           overflow: hidden;
+          transition: color 0.3s ease;
         }
         
         .article-meta {
@@ -1163,12 +1201,14 @@ function onShow() {
           
           .read-count {
             font-size: 22rpx;
-            color: #999;
+            color: var(--text-color-tertiary, #999);
+            transition: color 0.3s ease;
           }
           
           .article-date {
             font-size: 22rpx;
-            color: #999;
+            color: var(--text-color-tertiary, #999);
+            transition: color 0.3s ease;
           }
         }
       }
