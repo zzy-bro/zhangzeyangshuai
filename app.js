@@ -7,9 +7,11 @@ const path = require('path');
 
 // 导入模型以确保它们被注册
 require('./models/User');
+require('./models/IdCardVerify');
 
 const authRoutes = require('./routes/auth');
 const { authenticate } = require('./middleware/auth');
+const idcardRoutes = require('./routes/idcard');
 
 // 创建Express应用
 const app = express();
@@ -171,6 +173,8 @@ app.get('/health', (req, res) => {
 
 // 认证路由（公开）
 app.use('/api/auth', authRoutes);
+// 身份证实名认证（需要登录）
+app.use('/api/idcard', idcardRoutes);
 
 // 删除测试数据路由 - 删除所有测试数据（需要认证）
 app.delete('/data', authenticate, async (req, res) => {
