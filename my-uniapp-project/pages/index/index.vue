@@ -1,15 +1,7 @@
 <template>
-  <view class="container">
+	<view class="container">
     <!-- 顶部状态栏和头部 -->
     <view class="top-header">
-      <view class="status-bar">
-        <text class="time">12:00</text>
-        <view class="status-icons">
-          <text>📶</text>
-          <text>📶</text>
-          <text>🔋</text>
-        </view>
-      </view>
       <view class="header">
         <view class="location" @click="switchCity">
           <uni-icons type="location" size="18" color="#333"></uni-icons>
@@ -231,7 +223,7 @@
       </view>
     </view>
 
-  </view>
+	</view>
   
   <!-- 主题切换按钮 -->
   <ThemeToggle />
@@ -572,7 +564,7 @@ function onShow() {
 </script>
 
 <style lang="scss">
-.container {
+	.container {
   background-color: var(--bg-color, #ffffff);
   min-height: 100vh;
   padding-bottom: 40rpx;
@@ -582,33 +574,7 @@ function onShow() {
 // 顶部状态栏和头部
 .top-header {
   background: var(--card-bg, #fff);
-  padding-top: var(--status-bar-height, 44px);
   transition: background-color 0.3s ease;
-  
-  .status-bar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 10rpx 30rpx;
-    padding-left: 30rpx;
-    padding-right: 30rpx;
-    box-sizing: border-box;
-    font-size: 24rpx;
-    height: 60rpx;
-    
-    .time {
-      font-weight: bold;
-      color: var(--text-color, #333);
-      transition: color 0.3s ease;
-    }
-    
-    .status-icons {
-      display: flex;
-      gap: 10rpx;
-      color: var(--text-color, #333);
-      transition: color 0.3s ease;
-    }
-  }
   
   .header {
     display: flex;
