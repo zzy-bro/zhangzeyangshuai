@@ -4,8 +4,211 @@
       "path": "pages/index/index",
       "style": {
         "navigationStyle": "custom",
-        "navigationBarTitleText": "",
+        "navigationBarTitleText": "首页",
         "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
+      "path": "pages/doctor/doctor",
+      "style": {
+        "navigationBarTitleText": "名医",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
+      "path": "pages/yishuo/yishuo",
+      "style": {
+        "navigationBarTitleText": "医说",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
+      "path": "pages/mine/mine",
+      "style": {
+        "navigationBarTitleText": "我的",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
+      "path": "pages/city/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "切换城市",
+        "backgroundColor": "#F5F5F5"
+      }
+    },
+    {
+      "path": "pages/doctor/department",
+      "style": {
+        "navigationBarTitleText": "科室选择",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
+      "path": "pages/doctor/disease",
+      "style": {
+        "navigationBarTitleText": "疾病选择",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
+      "path": "pages/doctor/detail",
+      "style": {
+        "navigationBarTitleText": "医生详情",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
+      "path": "pages/doctor/appointment",
+      "style": {
+        "navigationBarTitleText": "预约信息",
+        "backgroundColor": "#F5F6FA"
+      }
+    },
+    {
+      "path": "pages/mine/appointments",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "我的预约"
+      }
+    },
+    {
+      "path": "pages/mine/patients",
+      "style": {
+        "navigationBarTitleText": "我的就诊人",
+        "navigationBarBackgroundColor": "#4a90e2",
+        "navigationBarTextStyle": "white"
+      }
+    },
+    {
+      "path": "pages/mine/consultations",
+      "style": {
+        "navigationBarTitleText": "我的咨询",
+        "navigationBarBackgroundColor": "#4a90e2",
+        "navigationBarTextStyle": "white"
+      }
+    },
+    {
+      "path": "pages/mine/favorites",
+      "style": {
+        "navigationBarTitleText": "我的收藏",
+        "navigationBarBackgroundColor": "#4a90e2",
+        "navigationBarTextStyle": "white"
+      }
+    },
+    {
+      "path": "pages/mine/help",
+      "style": {
+        "navigationBarTitleText": "帮助中心",
+        "navigationBarBackgroundColor": "#4a90e2",
+        "navigationBarTextStyle": "white"
+      }
+    },
+    {
+      "path": "pages/settings/settings",
+      "style": {
+        "navigationBarTitleText": "设置",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f3f5fb"
+      }
+    },
+    {
+      "path": "pages/settings/account/account",
+      "style": {
+        "navigationBarTitleText": "账号设置",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f3f5fb"
+      }
+    },
+    {
+      "path": "pages/settings/notification/notification",
+      "style": {
+        "navigationBarTitleText": "消息通知",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f3f5fb"
+      }
+    },
+    {
+      "path": "pages/settings/address/address",
+      "style": {
+        "navigationBarTitleText": "地址管理",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f3f5fb"
+      }
+    },
+    {
+      "path": "pages/settings/about/about",
+      "style": {
+        "navigationBarTitleText": "功能介绍",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f3f5fb"
+      }
+    },
+    {
+      "path": "pages/settings/legal",
+      "style": {
+        "navigationBarTitleText": "法律声明",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f3f5fb"
+      }
+    },
+    {
+      "path": "pages/settings/terms",
+      "style": {
+        "navigationBarTitleText": "用户服务协议",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f3f5fb"
+      }
+    },
+    {
+      "path": "pages/settings/privacy",
+      "style": {
+        "navigationBarTitleText": "隐私政策",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f3f5fb"
+      }
+    },
+    {
+      "path": "pages/settings/realname/realname",
+      "style": {
+        "navigationBarTitleText": "实名认证",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f3f5fb"
+      }
+    },
+    {
+      "path": "pages/online-consult/index",
+      "style": {
+        "navigationBarTitleText": "在线问诊",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f6f7fb"
+      }
+    },
+    {
+      "path": "pages/online-consult/patient",
+      "style": {
+        "navigationBarTitleText": "选择就诊人",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f6f7fb"
+      }
+    },
+    {
+      "path": "pages/online-consult/chat",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "在线咨询",
+        "backgroundColor": "#f6f7fb"
       }
     }
   ],
@@ -26,19 +229,27 @@
     "list": [
       {
         "pagePath": "pages/index/index",
-        "text": "首页"
+        "text": "首页",
+        "iconPath": "static/tabbar/首页.png",
+        "selectedIconPath": "static/tabbar/首页-选中.png"
       },
       {
-        "pagePath": "pages/doctor/index",
-        "text": "名医"
+        "pagePath": "pages/doctor/doctor",
+        "text": "名医",
+        "iconPath": "static/tabbar/名医.png",
+        "selectedIconPath": "static/tabbar/名医-选中.png"
       },
       {
-        "pagePath": "pages/medical-talk/index",
-        "text": "医说"
+        "pagePath": "pages/yishuo/yishuo",
+        "text": "医说",
+        "iconPath": "static/tabbar/医说.png",
+        "selectedIconPath": "static/tabbar/医说-选中.png"
       },
       {
-        "pagePath": "pages/mine/index",
-        "text": "我的"
+        "pagePath": "pages/mine/mine",
+        "text": "我的",
+        "iconPath": "static/tabbar/我的.png",
+        "selectedIconPath": "static/tabbar/我的-选中.png"
       }
     ]
   }
