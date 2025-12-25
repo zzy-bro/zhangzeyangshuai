@@ -68,9 +68,8 @@
     {
       "path": "pages/mine/appointments",
       "style": {
-        "navigationBarTitleText": "我的预约",
-        "navigationBarBackgroundColor": "#4a90e2",
-        "navigationBarTextStyle": "white"
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "我的预约"
       }
     },
     {
