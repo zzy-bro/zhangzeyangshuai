@@ -1,15 +1,5 @@
 <template>
   <view class="chat-page">
-    <!-- 顶部状态栏 -->
-    <view class="status-bar">
-      <text class="time">12:00</text>
-      <view class="status-icons">
-        <text>📶</text>
-        <text>📶</text>
-        <text>🔋</text>
-      </view>
-    </view>
-
     <!-- 蓝色头部 -->
     <view class="header-blue">
       <view class="header-content">
@@ -274,26 +264,6 @@ const sendMessage = () => {
   background-color: #f6f7fb;
   display: flex;
   flex-direction: column;
-}
-
-.status-bar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 10rpx 30rpx;
-  font-size: 24rpx;
-  background-color: #fff;
-  
-  .time {
-    font-weight: bold;
-    color: #333;
-  }
-  
-  .status-icons {
-    display: flex;
-    gap: 10rpx;
-    color: #333;
-  }
 }
 
 .header-blue {

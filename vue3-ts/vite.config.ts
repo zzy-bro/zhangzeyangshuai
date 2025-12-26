@@ -15,4 +15,8 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url))
     },
   },
+  server: {
+    port: 5174, // 修改为5174，避免与uniapp冲突
+    open: true,
+  },
 })

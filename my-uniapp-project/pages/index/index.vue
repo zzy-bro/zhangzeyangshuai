@@ -76,11 +76,11 @@
       <view class="section-header">
         <text class="section-title">热门医院</text>
         <scroll-view class="category-tabs" scroll-x show-scrollbar="false">
-          <view class="tab-item" :class="{ active: activeTab === 'all' }" @click="switchTab('all')">热门医院</view>
-          <view class="tab-item" :class="{ active: activeTab === 'dental' }" @click="switchTab('dental')">口腔医院</view>
-          <view class="tab-item" :class="{ active: activeTab === 'orthopedic' }" @click="switchTab('orthopedic')">骨科医院</view>
-          <view class="tab-item" :class="{ active: activeTab === 'gynecology' }" @click="switchTab('gynecology')">妇科医院</view>
+          <view class="tab-item" :class="{ active: activeTab === 'all' }" @click="switchTab('all')">全部</view>
+          <view class="tab-item" :class="{ active: activeTab === 'comprehensive' }" @click="switchTab('comprehensive')">综合医院</view>
           <view class="tab-item" :class="{ active: activeTab === 'children' }" @click="switchTab('children')">儿童医院</view>
+          <view class="tab-item" :class="{ active: activeTab === 'women' }" @click="switchTab('women')">妇产医院</view>
+          <view class="tab-item" :class="{ active: activeTab === 'orthopedics' }" @click="switchTab('orthopedics')">骨科医院</view>
         </scroll-view>
       </view>
       <scroll-view class="hospital-scroll" scroll-x show-scrollbar="false">
@@ -88,7 +88,7 @@
           v-for="hospital in hospitals" 
           :key="hospital.id" 
           class="hospital-card"
-          @click="selectHospital(hospital.id)"
+          @click="navigateToHospitalDetail(hospital)"
         >
           <view class="hospital-image">
             <image :src="hospital.image" mode="aspectFill" class="hospital-img"></image>
@@ -97,7 +97,7 @@
           </view>
           <view class="hospital-info">
             <text class="hospital-name">{{ hospital.name }}</text>
-            <text class="hospital-appointments">{{ hospital.appointments }}预约</text>
+            <text class="hospital-appointments">{{ hospital.appointments }}人预约</text>
           </view>
         </view>
       </scroll-view>
@@ -114,7 +114,7 @@
           v-for="specialty in specialties" 
           :key="specialty.id" 
           class="specialty-item"
-          @click="selectSpecialty(specialty.id)"
+          @click="navigateToSpecialtyDetail(specialty)"
         >
           <view class="specialty-icon">{{ specialty.icon }}</view>
           <text class="specialty-name">{{ specialty.name }}</text>
@@ -274,7 +274,7 @@ interface Article {
   image: string
 }
 
-const activeTab = ref('all')
+const activeTab = ref('all') // 热门医院分类：all, comprehensive, children, women, orthopedics
 const activeDoctorTab = ref('selected')
 // 当前城市
 const currentCity = ref('北京')
@@ -283,39 +283,39 @@ const currentCity = ref('北京')
 const hospitals = ref<Hospital[]>([
   { 
     id: 1, 
-    name: '北京协和医院', 
-    distance: '1.2km',
-    appointments: '120万',
+    name: '北京积水潭医院', 
+    distance: '3.8km',
+    appointments: '1950',
     image: '/static/hospital/hospital.png'
   },
   { 
     id: 2, 
-    name: '北京大学第一医院', 
-    distance: '2.4km',
-    appointments: '80万',
+    name: '北京儿童医院', 
+    distance: '5.2km',
+    appointments: '3240',
     image: '/static/hospital/hospital2.png'
   },
   { 
     id: 3, 
-    name: '解放军301医院', 
-    distance: '3.6km',
-    appointments: '79万',
+    name: '北京协和医院', 
+    distance: '2.5km',
+    appointments: '2580',
     image: '/static/hospital/hospital3.png'
   },
 ])
 
 // 专科数据
 const specialties = ref<Specialty[]>([
-  { id: 1, name: '外科', icon: '✂️' },
-  { id: 2, name: '内科', icon: '🩺' },
-  { id: 3, name: '心脑血管', icon: '❤️' },
-  { id: 4, name: '整形科', icon: '📷' },
-  { id: 5, name: '皮肤科', icon: '✋' },
-  { id: 6, name: '妇科', icon: '👩' },
-  { id: 7, name: '儿科', icon: '👶' },
-  { id: 8, name: '眼科', icon: '👁️' },
-  { id: 9, name: '内分泌科', icon: '➕' },
-  { id: 10, name: '药', icon: '💊' },
+  { id: 1, name: '内科', icon: '🫀' },
+  { id: 2, name: '外科', icon: '💉' },
+  { id: 3, name: '儿科', icon: '👶' },
+  { id: 4, name: '妇产科', icon: '👩‍🍼' },
+  { id: 5, name: '眼科', icon: '👁️' },
+  { id: 6, name: '口腔科', icon: '🦷' },
+  { id: 7, name: '皮肤科', icon: '🩹' },
+  { id: 8, name: '骨科', icon: '🦴' },
+  { id: 9, name: '神经内科', icon: '🧠' },
+  { id: 10, name: '心血管内科', icon: '❤️' },
 ])
 
 // 医生数据
@@ -406,6 +406,8 @@ const articles = ref<Article[]>([
 // 切换分类
 const switchTab = (tab: string) => {
   activeTab.value = tab
+  // 根据分类筛选医院数据（可以根据实际需求实现）
+  console.log('切换到分类:', tab)
 }
 
 // 立即咨询
@@ -429,30 +431,73 @@ const handleOnlineConsult = () => {
   })
 }
 
-// 选择医院
-const selectHospital = (hospitalId: number) => {
-  uni.showToast({
-    title: '选择医院',
-    icon: 'none'
-  })
-  console.log('选择医院ID:', hospitalId)
+// 跳转到医院详情页
+const navigateToHospitalDetail = (hospital: Hospital) => {
+  try {
+    uni.navigateTo({
+      url: `/pages/hospital-detail/index?name=${encodeURIComponent(hospital.name)}&distance=${encodeURIComponent(hospital.distance)}&id=${hospital.id}`,
+      fail: (err) => {
+        console.error('页面跳转失败:', err)
+        uni.showToast({
+          title: '页面跳转失败',
+          icon: 'none',
+          duration: 2000
+        })
+      }
+    })
+  } catch (error) {
+    console.error('跳转异常:', error)
+    uni.showToast({
+      title: '页面跳转异常',
+      icon: 'none'
+    })
+  }
 }
 
-// 选择专科
-const selectSpecialty = (specialtyId: number) => {
-  uni.showToast({
-    title: '选择专科',
-    icon: 'none'
-  })
-  console.log('选择专科ID:', specialtyId)
+// 跳转到专科详情页
+const navigateToSpecialtyDetail = (specialty: Specialty) => {
+  try {
+    uni.navigateTo({
+      url: `/pages/specialty-hospital/index?specialty=${encodeURIComponent(specialty.name)}&id=${specialty.id}`,
+      fail: (err) => {
+        console.error('页面跳转失败:', err)
+        uni.showToast({
+          title: '页面跳转失败',
+          icon: 'none',
+          duration: 2000
+        })
+      }
+    })
+  } catch (error) {
+    console.error('跳转异常:', error)
+    uni.showToast({
+      title: '页面跳转异常',
+      icon: 'none'
+    })
+  }
 }
 
 // 查看更多专科
 const viewMoreSpecialties = () => {
-  uni.showToast({
-    title: '查看更多',
-    icon: 'none'
-  })
+  try {
+    uni.navigateTo({
+      url: '/pages/specialty-hospital/index?view=all',
+      fail: (err) => {
+        console.error('页面跳转失败:', err)
+        uni.showToast({
+          title: '页面跳转失败',
+          icon: 'none',
+          duration: 2000
+        })
+      }
+    })
+  } catch (error) {
+    console.error('跳转异常:', error)
+    uni.showToast({
+      title: '页面跳转异常',
+      icon: 'none'
+    })
+  }
 }
 
 // 切换医生分类
