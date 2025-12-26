@@ -103,9 +103,6 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
-// #ifdef H5 || MP-WEIXIN || APP-PLUS
-declare const getApp: any
-// #endif
 
 type FileType = 'image' | 'video'
 
@@ -334,7 +331,7 @@ const handleVoiceInput = () => {
 
   // #ifdef APP-PLUS || MP-WEIXIN
   try {
-    const recorderManager = (uni as any).getRecorderManager ? (uni as any).getRecorderManager() : (uni as any).createRecorderManager?.()
+    const recorderManager = uni.createRecorderManager()
     if (!recording.value) {
       recording.value = true
       recorderManager.start({
@@ -350,8 +347,8 @@ const handleVoiceInput = () => {
         icon: 'none'
       })
     } else {
-      const rm = (uni as any).getRecorderManager ? (uni as any).getRecorderManager() : (uni as any).createRecorderManager?.()
-      rm?.stop && rm.stop()
+      const rm = uni.createRecorderManager()
+      rm.stop()
     }
   } catch (e) {
     uni.showToast({
@@ -377,9 +374,8 @@ const goNext = () => {
     return
   }
   // 将病情描述和文件数据存储到全局，供后续页面使用
+  // @ts-ignore
   const app = getApp()
-  app.globalData = app.globalData || {}
-  app.globalData.consultData = app.globalData.consultData || {}
   // H5环境下，File对象无法序列化，需要特殊处理
   // #ifdef H5
   const filesForStorage = files.value.map((file: LocalFile) => {
@@ -401,8 +397,10 @@ const goNext = () => {
   // #endif
   
   // #ifndef H5
-  app.globalData.consultData.description = description.value
-  app.globalData.consultData.files = files.value
+  app.globalData.consultData = {
+    description: description.value,
+    files: files.value
+  }
   // #endif
   uni.navigateTo({
     url: '/pages/online-consult/patient'

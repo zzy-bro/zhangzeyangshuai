@@ -153,7 +153,6 @@
 
 <script setup lang="ts">
 import { ref, onMounted, computed, watch } from 'vue'
-import { getHospitalDetail } from '../../services/amap'
 
 interface Hospital {
   id: number
@@ -182,41 +181,24 @@ interface NavTab {
 }
 
 // 页面参数
-const pages = getCurrentPages()
-const currentPage = pages[pages.length - 1]
-const query = currentPage.options as any
+let query: any = {}
+try {
+  // 使用全局类型断言访问getCurrentPages
+  // @ts-ignore: getCurrentPages是UniApp全局函数
+  const pages = (globalThis as any).getCurrentPages()
+  if (pages && pages.length > 0) {
+    const currentPage = pages[pages.length - 1]
+    query = currentPage.options || {}
+  }
+} catch (e) {
+  query = {} 
+}
 
 // 状态管理
 const loading = ref<boolean>(true)
 const error = ref<string>('')
 const isFavorite = ref<boolean>(false)
 const hospital = ref<Hospital | null>(null)
-const hospitalDetail = ref<any>(null)
-
-// 地图标记
-const markers = computed(() => {
-  if (hospital.value && hospital.value.longitude && hospital.value.latitude) {
-    return [{
-      id: 1,
-      longitude: parseFloat(hospital.value.longitude),
-      latitude: parseFloat(hospital.value.latitude),
-      title: hospital.value.name,
-      iconPath: '/static/hospital/hospital.png',
-      width: 40,
-      height: 40,
-      callout: {
-        content: hospital.value.name,
-        color: '#333',
-        fontSize: 14,
-        borderRadius: 4,
-        padding: 8,
-        bgColor: '#fff',
-        display: 'BYCLICK'
-      }
-    }]
-  }
-  return []
-})
 
 // 导航标签
 const activeTab = ref<string>('service')
@@ -256,7 +238,9 @@ const fetchHospitalDetail = async () => {
         extensions: 'all'
       }
       
-      const response = await uni.request({
+      // 使用类型断言确保uni.request返回Promise并包含正确的属性
+      // @ts-ignore: uni.request返回Promise
+      const response = await (uni.request as any)({
         url: 'https://restapi.amap.com/v3/place/text',
         method: 'GET',
         data: searchParams
@@ -265,7 +249,9 @@ const fetchHospitalDetail = async () => {
       let longitude = '116.397428'
       let latitude = '39.90923'
       
-      if (response.statusCode === 200 && response.data.status === '1' && response.data.pois && response.data.pois.length > 0) {
+      // @ts-ignore: response包含statusCode和data属性
+      if (response && response.statusCode === 200 && response.data && response.data.status === '1' && response.data.pois && response.data.pois.length > 0) {
+        // @ts-ignore: response.data.pois存在
         const poi = response.data.pois[0]
         if (poi.location) {
           const [lng, lat] = poi.location.split(',')
@@ -349,7 +335,8 @@ const initMap = () => {
   }
   
   // 检查高德地图API是否加载成功
-  if (typeof window.AMap === 'undefined') {
+  // @ts-ignore: AMap是高德地图全局对象
+  if (typeof (window as any).AMap === 'undefined') {
     console.log('高德地图API未加载成功')
     // 尝试手动加载高德地图API
     const script = document.createElement('script')
@@ -411,7 +398,8 @@ const initMapAfterLoad = () => {
           console.log('创建了标准div作为地图容器:', mapDiv)
           
           // 创建地图实例
-          const map = new window.AMap.Map(mapDiv, {
+          // @ts-ignore: AMap.Map是高德地图地图类
+          const map = new (window as any).AMap.Map(mapDiv, {
             center: center,
             zoom: zoom,
             resizeEnable: true,
@@ -427,12 +415,13 @@ const initMapAfterLoad = () => {
           })
           
           // 监听地图加载失败事件
-          map.on('error', (err) => {
+          map.on('error', (err: any) => {
             console.log('地图加载失败:', err)
           })
           
           // 添加标记
-          const marker = new window.AMap.Marker({
+          // @ts-ignore: AMap.Marker是高德地图标记类
+          const marker = new (window as any).AMap.Marker({
             position: center,
             title: hospital.value.name,
             map: map
@@ -441,9 +430,10 @@ const initMapAfterLoad = () => {
           console.log('地图标记创建成功:', marker)
           
           // 添加信息窗口
-          const infoWindow = new window.AMap.InfoWindow({
+          // @ts-ignore: AMap.InfoWindow和AMap.Pixel是高德地图类
+          const infoWindow = new (window as any).AMap.InfoWindow({
             content: `<h3>${hospital.value.name}</h3><p>${hospital.value.address}</p>`,
-            offset: new window.AMap.Pixel(0, -30)
+            offset: new (window as any).AMap.Pixel(0, -30)
           })
           
           console.log('信息窗口创建成功:', infoWindow)

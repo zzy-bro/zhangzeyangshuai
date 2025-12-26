@@ -368,7 +368,10 @@ onMounted(() => {
     flex: 1;
     font-size: 26rpx;
     color: #333;
-    placeholder-color: #999;
+  }
+  
+  .search-input::placeholder {
+    color: #999;
   }
 }
 

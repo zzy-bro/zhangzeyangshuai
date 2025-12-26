@@ -202,24 +202,25 @@ export const searchHospitals = async (city: string = '北京', keywords: string 
     }
     
     // 调用高德地图API
-    const response = await uni.request<AmapPoiResult>({
+    const response = await uni.request({
       url: AMAP_POI_SEARCH_URL,
       method: 'GET',
       data: apiParams
     })
 
-    console.log(`API响应状态码: ${response.statusCode}`)
-    console.log(`API响应数据:`, response.data)
+    console.log(`API响应状态码: ${(response as any).statusCode}`)
+    console.log(`API响应数据:`, (response as any).data)
     
-    if (response.statusCode === 200) {
-      if (response.data.status === '1') {
-        console.log(`API返回POI数量: ${response.data.pois.length}`)
+    if ((response as any).statusCode === 200) {
+      const data = (response as any).data
+      if (data && data.status === '1') {
+        console.log(`API返回POI数量: ${data.pois.length}`)
         
         // 打印所有返回的POI，查看具体数据
-        console.log(`返回的POI详细数据:`, response.data.pois)
+        console.log(`返回的POI详细数据:`, (response as any).data.pois)
         
         // 使用正确的类型编码，根据测试结果，医院的类型编码是09开头
-        const hospitalPois = response.data.pois.filter(poi => {
+        const hospitalPois = (response as any).data.pois.filter((poi: any) => {
           const isHospital = (
             // 类型编码以09开头（医疗卫生产业，根据测试结果修正）
             (poi.typecode && poi.typecode.startsWith('09')) ||
@@ -303,11 +304,11 @@ export const searchHospitals = async (city: string = '北京', keywords: string 
         console.log(`前端筛选后医院数量: ${hospitals.length}`)
         return hospitals
       } else {
-        console.error(`API返回失败: ${response.data.info}, 错误码: ${response.data.infocode}`)
+        console.error(`API返回失败: ${(response as any).data.info}, 错误码: ${(response as any).data.infocode}`)
         return []
       }
     } else {
-      console.error(`HTTP请求失败: ${response.statusCode}`)
+      console.error(`HTTP请求失败: ${(response as any).statusCode}`)
       return []
     }
   } catch (error) {
@@ -326,7 +327,7 @@ export const getHospitalDetail = async (poiId: string): Promise<any> => {
     console.log(`=== 获取医院详情 ===`)
     console.log(`POI ID: ${poiId}`)
     
-    const response = await uni.request<AmapPoiDetailResult>({
+    const response = await uni.request({
       url: AMAP_POI_DETAIL_URL,
       method: 'GET',
       data: {
@@ -336,19 +337,19 @@ export const getHospitalDetail = async (poiId: string): Promise<any> => {
       }
     })
     
-    console.log(`API响应状态码: ${response.statusCode}`)
-    console.log(`API响应数据:`, response.data)
+    console.log(`API响应状态码: ${(response as any).statusCode}`)
+    console.log(`API响应数据:`, (response as any).data)
     
-    if (response.statusCode === 200 && response.data.status === '1') {
-      if (response.data.pois && response.data.pois.length > 0) {
-        console.log(`成功获取医院详情: ${response.data.pois[0].name}`)
-        return response.data.pois[0]
+    if ((response as any).statusCode === 200 && (response as any).data.status === '1') {
+      if ((response as any).data && (response as any).data.pois && (response as any).data.pois.length > 0) {
+        console.log(`成功获取医院详情: ${(response as any).data.pois[0].name}`)
+        return (response as any).data.pois[0]
       } else {
         console.log(`未找到医院详情`)
         return null
       }
     } else {
-      console.error(`获取医院详情失败: ${response.data.info}`)
+      console.error(`获取医院详情失败: ${(response as any).data.info}`)
       return null
     }
   } catch (error) {

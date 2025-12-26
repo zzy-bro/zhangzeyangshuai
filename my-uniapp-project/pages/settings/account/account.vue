@@ -71,41 +71,80 @@ export default {
     }
   },
   onShow() {
-    // 优先从本地缓存读取，其次全局
+    // 优先从本地存储读取，确保数据持久化
     let profile = {};
     try {
       const cached = uni.getStorageSync('userProfile');
-      if (cached) profile = cached;
-    } catch (e) {}
+      if (cached && Object.keys(cached).length > 0) {
+        profile = cached;
+        // 同步到全局数据
+        const app = getApp();
+        app.globalData = app.globalData || {};
+        app.globalData.userProfile = profile;
+      }
+    } catch (e) {
+      console.warn('读取本地存储失败:', e);
+    }
+    
+    // 如果本地存储没有，从全局数据读取
     if (!profile || Object.keys(profile).length === 0) {
       const app = getApp();
       profile = (app.globalData && app.globalData.userProfile) || {};
     }
+    
+    // 更新页面数据
     this.avatarUrl = profile.avatarUrl || this.avatarUrl;
     this.nickname = profile.nickname || this.nickname;
     this.gender = profile.gender || this.gender;
     this.phone = profile.phone || this.phone;
     this.authStatus = profile.authStatus || this.authStatus;
+    
     // 兜底头像
-    if (!this.avatarUrl) {
+    if (!this.avatarUrl || this.avatarUrl === '/static/logo.png') {
       this.avatarUrl = 'https://dummyimage.com/200x200/4a90e2/ffffff&text=Avatar';
     }
+    
+    console.log('📋 账号设置页面已加载:', {
+      authStatus: this.authStatus,
+      nickname: this.nickname
+    });
   },
   methods: {
     saveProfile() {
       const app = getApp();
       app.globalData = app.globalData || {};
+      
+      // 保留已有的认证信息（如果存在）
+      const existingProfile = app.globalData.userProfile || {};
+      
+      // 合并更新用户资料
       app.globalData.userProfile = {
+        ...existingProfile, // 保留已有数据（如 realname, idCard）
         avatarUrl: this.avatarUrl,
         nickname: this.nickname,
         gender: this.gender,
         phone: this.phone,
-        authStatus: this.authStatus
+        authStatus: this.authStatus || existingProfile.authStatus || '未认证'
       };
+      
+      // 持久化保存到本地存储
       try {
         uni.setStorageSync('userProfile', app.globalData.userProfile);
+        console.log('✅ 用户资料已保存到本地存储');
       } catch (e) {
-        console.warn('保存本地缓存失败', e);
+        console.error('❌ 保存本地缓存失败:', e);
+        // 如果存储失败，尝试清理后重试
+        try {
+          uni.removeStorageSync('userProfile');
+          uni.setStorageSync('userProfile', app.globalData.userProfile);
+          console.log('✅ 重试保存成功');
+        } catch (retryError) {
+          console.error('❌ 重试保存也失败:', retryError);
+          uni.showToast({
+            title: '保存失败，请重试',
+            icon: 'none'
+          });
+        }
       }
     },
     async changeAvatar() {

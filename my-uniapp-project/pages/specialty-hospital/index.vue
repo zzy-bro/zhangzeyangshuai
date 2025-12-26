@@ -38,7 +38,7 @@
           @click="selectFilter('科室')"
         >
           科室
-          <uni-icons type="arrowdown" size="14" color="#999"></uni-icons>
+          <uni-icons type="arrowdown" size="14" color="#333"></uni-icons>
         </view>
         <view 
           class="filter-item" 
@@ -46,7 +46,7 @@
           @click="selectFilter('疾病')"
         >
           疾病
-          <uni-icons type="arrowdown" size="14" color="#999"></uni-icons>
+          <uni-icons type="arrowdown" size="14" color="#333"></uni-icons>
         </view>
         <view 
           class="filter-item" 
@@ -54,7 +54,7 @@
           @click="toggleFilterPopup"
         >
           筛选
-          <uni-icons type="arrowdown" size="14" color="#999"></uni-icons>
+          <uni-icons type="arrowdown" size="14" color="#333"></uni-icons>
         </view>
       </scroll-view>
     </view>
@@ -283,7 +283,8 @@
 import { ref, onMounted, watch } from 'vue'
 import { searchHospitals } from '../../services/amap'
 
-interface Hospital {
+// 使用类型别名代替接口，避免可能的 TypeScript 编译问题
+type Hospital = {
   id: number
   name: string
   level: string
@@ -294,6 +295,7 @@ interface Hospital {
   image: string
   longitude?: string
   latitude?: string
+  phone?: string
 }
 
 // 当前城市
@@ -485,9 +487,19 @@ onMounted(() => {
 const navigateToHospitalDetail = (hospital: Hospital) => {
   try {
     // 简化跳转逻辑，只传递必要的医院信息，避免URL过长
+    // 避免直接访问phone属性，使用类型断言和字符串拼接
+    const hospitalData = hospital as any
+    const phone = hospitalData.phone || ''
+    
+    // 使用模板字符串构建URL，避免TypeScript编译错误
+    const url = `/pages/hospital-detail/index?name=${encodeURIComponent(hospital.name)}&address=${encodeURIComponent(hospital.address)}&level=${encodeURIComponent(hospital.level)}&image=${encodeURIComponent(hospital.image)}&longitude=${encodeURIComponent(hospital.longitude || '')}&latitude=${encodeURIComponent(hospital.latitude || '')}&phone=${encodeURIComponent(phone)}`
+    
     uni.navigateTo({
-      url: `/pages/hospital-detail/index?name=${encodeURIComponent(hospital.name)}&address=${encodeURIComponent(hospital.address)}&level=${encodeURIComponent(hospital.level)}&phone=${encodeURIComponent(hospital.phone || '')}&image=${encodeURIComponent(hospital.image)}&longitude=${encodeURIComponent(hospital.longitude || '')}&latitude=${encodeURIComponent(hospital.latitude || '')}`,
-      fail: (err) => {
+      url: url,
+      success: (res: any) => {
+        console.log('跳转到医院详情页成功:', res)
+      },
+      fail: (err: any) => {
         console.error('跳转到医院详情页失败:', err)
         uni.showToast({
           title: '跳转到医院详情页失败',
@@ -505,311 +517,312 @@ const navigateToHospitalDetail = (hospital: Hospital) => {
 }
 </script>
 
-<style lang="scss">
+<style>
 .container {
   background-color: #f5f5f5;
   min-height: 100vh;
 }
 
-// 顶部搜索栏
+/* 顶部搜索栏 */
 .top-header {
   background: #fff;
   padding-top: var(--status-bar-height, 44px);
-  
-  .search-bar {
-    display: flex;
-    align-items: center;
-    padding: 20rpx 30rpx;
-    gap: 20rpx;
-    
-    .search-box {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      background: #f5f5f5;
-      border-radius: 50rpx;
-      padding: 16rpx 24rpx;
-      gap: 12rpx;
-      
-      .search-input {
-        flex: 1;
-        font-size: 26rpx;
-        color: #333;
-      }
-      
-      .placeholder {
-        color: #999;
-      }
-    }
-    
-    .location {
-      display: flex;
-      align-items: center;
-      gap: 6rpx;
-      white-space: nowrap;
-      
-      .location-text {
-        font-size: 28rpx;
-        color: #333;
-        font-weight: bold;
-      }
-    }
-  }
 }
 
-// 筛选选项
+.top-header .search-bar {
+  display: flex;
+  align-items: center;
+  padding: 20rpx 30rpx;
+  gap: 20rpx;
+}
+
+.top-header .search-bar .search-box {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  background: #f5f5f5;
+  border-radius: 50rpx;
+  padding: 16rpx 24rpx;
+  gap: 12rpx;
+}
+
+.top-header .search-bar .search-box .search-input {
+  flex: 1;
+  font-size: 26rpx;
+  color: #333;
+}
+
+.top-header .search-bar .search-box .placeholder {
+  color: #999;
+}
+
+.top-header .search-bar .location {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  white-space: nowrap;
+}
+
+.top-header .search-bar .location .location-text {
+  font-size: 28rpx;
+  color: #333;
+  font-weight: bold;
+}
+
+/* 筛选选项 */
 .filter-options {
   background: #fff;
   padding: 20rpx 0;
   border-bottom: 1rpx solid #eee;
-  
-  .filter-scroll {
-    white-space: nowrap;
-    padding: 0 30rpx;
-    /* 隐藏滚动条 */
-    ::-webkit-scrollbar {
-      display: none;
-    }
-    scrollbar-width: none; /* Firefox */
-    -ms-overflow-style: none; /* IE 10+ */
-    
-    .filter-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 6rpx;
-      padding: 12rpx 24rpx;
-      margin-right: 40rpx;
-      font-size: 28rpx;
-      color: #666;
-      
-      &.active {
-        color: #4a90e2;
-        font-weight: bold;
-      }
-    }
-  }
 }
 
-// 医院列表
+.filter-options .filter-scroll {
+  white-space: nowrap;
+  padding: 0 30rpx;
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE 10+ */
+}
+
+/* 隐藏滚动条 */
+.filter-options .filter-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.filter-options .filter-scroll .filter-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 12rpx 24rpx;
+  margin-right: 40rpx;
+  font-size: 28rpx;
+  color: #666;
+}
+
+.filter-options .filter-scroll .filter-item.active {
+  color: #4a90e2;
+  font-weight: bold;
+}
+
+/* 医院列表 */
 .hospital-list {
   padding: 20rpx 30rpx;
-  
-  // 加载状态
-  .loading-container {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 80rpx 0;
-    gap: 20rpx;
-    
-    .loading-text {
-      font-size: 28rpx;
-      color: #999;
-    }
-  }
-  
-  // 无数据状态
-  .empty-container {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 80rpx 0;
-    gap: 20rpx;
-    
-    .empty-text {
-      font-size: 28rpx;
-      color: #999;
-    }
-  }
-  
-  .hospital-item {
-    margin-bottom: 20rpx;
-    
-    .hospital-card {
-      background: #fff;
-      border-radius: 16rpx;
-      padding: 30rpx;
-      display: flex;
-      gap: 20rpx;
-      box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.08);
-      
-      .hospital-image {
-        position: relative;
-        width: 200rpx;
-        height: 140rpx;
-        background: #f0f0f0;
-        border-radius: 12rpx;
-        overflow: hidden;
-        flex-shrink: 0;
-        
-        .hospital-img {
-          width: 100%;
-          height: 100%;
-        }
-        
-        .hospital-badge {
-          position: absolute;
-          top: 12rpx;
-          left: 12rpx;
-          background: rgba(255, 140, 66, 0.9);
-          color: #fff;
-          font-size: 20rpx;
-          padding: 4rpx 12rpx;
-          border-radius: 8rpx;
-        }
-      }
-      
-      .hospital-info {
-        flex: 1;
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 12rpx;
-        
-        .hospital-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 12rpx;
-          
-          .hospital-name {
-            font-size: 30rpx;
-            font-weight: bold;
-            color: #333;
-            flex: 1;
-          }
-          
-          .hospital-tag {
-            background: #e8f4fc;
-            color: #4a90e2;
-            font-size: 20rpx;
-            padding: 4rpx 12rpx;
-            border-radius: 12rpx;
-          }
-        }
-        
-        .hospital-address {
-          font-size: 24rpx;
-          color: #666;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          white-space: nowrap;
-        }
-        
-        .hospital-distance {
-          font-size: 22rpx;
-          color: #999;
-        }
-        
-        .hospital-departments {
-          display: flex;
-          gap: 12rpx;
-          flex-wrap: wrap;
-          
-          .department-tag {
-            background: #f5f5f5;
-            color: #666;
-            font-size: 22rpx;
-            padding: 6rpx 16rpx;
-            border-radius: 16rpx;
-          }
-        }
-      }
-    }
-  }
 }
 
-// 筛选弹窗样式
+/* 加载状态 */
+.hospital-list .loading-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 80rpx 0;
+  gap: 20rpx;
+}
+
+.hospital-list .loading-container .loading-text {
+  font-size: 28rpx;
+  color: #999;
+}
+
+/* 无数据状态 */
+.hospital-list .empty-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 80rpx 0;
+  gap: 20rpx;
+}
+
+.hospital-list .empty-container .empty-text {
+  font-size: 28rpx;
+  color: #999;
+}
+
+.hospital-list .hospital-item {
+  margin-bottom: 20rpx;
+}
+
+.hospital-list .hospital-item .hospital-card {
+  background: #fff;
+  border-radius: 16rpx;
+  padding: 30rpx;
+  display: flex;
+  gap: 20rpx;
+  box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.08);
+}
+
+.hospital-list .hospital-item .hospital-card .hospital-image {
+  position: relative;
+  width: 200rpx;
+  height: 140rpx;
+  background: #f0f0f0;
+  border-radius: 12rpx;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.hospital-list .hospital-item .hospital-card .hospital-image .hospital-img {
+  width: 100%;
+  height: 100%;
+}
+
+.hospital-list .hospital-item .hospital-card .hospital-image .hospital-badge {
+  position: absolute;
+  top: 12rpx;
+  left: 12rpx;
+  background: rgba(255, 140, 66, 0.9);
+  color: #fff;
+  font-size: 20rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 8rpx;
+}
+
+.hospital-list .hospital-item .hospital-card .hospital-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.hospital-list .hospital-item .hospital-card .hospital-info .hospital-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.hospital-list .hospital-item .hospital-card .hospital-info .hospital-header .hospital-name {
+  font-size: 30rpx;
+  font-weight: bold;
+  color: #333;
+  flex: 1;
+}
+
+.hospital-list .hospital-item .hospital-card .hospital-info .hospital-header .hospital-tag {
+  background: #e8f4fc;
+  color: #4a90e2;
+  font-size: 20rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 12rpx;
+}
+
+.hospital-list .hospital-item .hospital-card .hospital-info .hospital-address {
+  font-size: 24rpx;
+  color: #666;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hospital-list .hospital-item .hospital-card .hospital-info .hospital-distance {
+  font-size: 22rpx;
+  color: #999;
+}
+
+.hospital-list .hospital-item .hospital-card .hospital-info .hospital-departments {
+  display: flex;
+  gap: 12rpx;
+  flex-wrap: wrap;
+}
+
+.hospital-list .hospital-item .hospital-card .hospital-info .hospital-departments .department-tag {
+  background: #f5f5f5;
+  color: #666;
+  font-size: 22rpx;
+  padding: 6rpx 16rpx;
+  border-radius: 16rpx;
+}
+
+/* 筛选弹窗样式 */
 .filter-popup {
   background: #fff;
   border-radius: 20rpx 20rpx 0 0;
   width: 100%;
   max-height: 80vh;
-  
-  .popup-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 30rpx;
-    border-bottom: 1rpx solid #eee;
-    
-    .popup-title {
-      font-size: 32rpx;
-      font-weight: bold;
-      color: #333;
-    }
-  }
-  
-  .popup-content {
-    max-height: calc(80vh - 160rpx);
-    padding: 20rpx;
-  }
-  
-  .filter-section {
-    margin-bottom: 30rpx;
-    
-    .section-title {
-      font-size: 28rpx;
-      font-weight: bold;
-      color: #333;
-      display: block;
-      margin-bottom: 16rpx;
-    }
-    
-    .filter-options-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 16rpx;
-      
-      .filter-option {
-        background: #f5f5f5;
-        color: #666;
-        font-size: 26rpx;
-        padding: 16rpx 12rpx;
-        border-radius: 12rpx;
-        text-align: center;
-        transition: all 0.2s ease;
-        
-        &.active {
-          background: #e8f4fc;
-          color: #4a90e2;
-          font-weight: bold;
-        }
-        
-        &:active {
-          transform: scale(0.95);
-        }
-      }
-    }
-  }
-  
-  .popup-footer {
-    display: flex;
-    gap: 20rpx;
-    padding: 20rpx;
-    border-top: 1rpx solid #eee;
-    background: #fff;
-    
-    .footer-btn {
-      flex: 1;
-      height: 80rpx;
-      border: none;
-      border-radius: 40rpx;
-      font-size: 30rpx;
-      font-weight: bold;
-      
-      &.reset-btn {
-        background: #f5f5f5;
-        color: #666;
-      }
-      
-      &.confirm-btn {
-        background: #4a90e2;
-        color: #fff;
-      }
-    }
-  }
+}
+
+.filter-popup .popup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 30rpx;
+  border-bottom: 1rpx solid #eee;
+}
+
+.filter-popup .popup-header .popup-title {
+  font-size: 32rpx;
+  font-weight: bold;
+  color: #333;
+}
+
+.filter-popup .popup-content {
+  max-height: calc(80vh - 160rpx);
+  padding: 20rpx;
+}
+
+.filter-popup .filter-section {
+  margin-bottom: 30rpx;
+}
+
+.filter-popup .filter-section .section-title {
+  font-size: 28rpx;
+  font-weight: bold;
+  color: #333;
+  display: block;
+  margin-bottom: 16rpx;
+}
+
+.filter-popup .filter-section .filter-options-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16rpx;
+}
+
+.filter-popup .filter-section .filter-options-grid .filter-option {
+  background: #f5f5f5;
+  color: #666;
+  font-size: 26rpx;
+  padding: 16rpx 12rpx;
+  border-radius: 12rpx;
+  text-align: center;
+  transition: all 0.2s ease;
+}
+
+.filter-popup .filter-section .filter-options-grid .filter-option.active {
+  background: #e8f4fc;
+  color: #4a90e2;
+  font-weight: bold;
+}
+
+.filter-popup .filter-section .filter-options-grid .filter-option:active {
+  transform: scale(0.95);
+}
+
+.filter-popup .popup-footer {
+  display: flex;
+  gap: 20rpx;
+  padding: 20rpx;
+  border-top: 1rpx solid #eee;
+  background: #fff;
+}
+
+.filter-popup .popup-footer .footer-btn {
+  flex: 1;
+  height: 80rpx;
+  border: none;
+  border-radius: 40rpx;
+  font-size: 30rpx;
+  font-weight: bold;
+}
+
+.filter-popup .popup-footer .footer-btn.reset-btn {
+  background: #f5f5f5;
+  color: #666;
+}
+
+.filter-popup .popup-footer .footer-btn.confirm-btn {
+  background: #4a90e2;
+  color: #fff;
 }
 </style>

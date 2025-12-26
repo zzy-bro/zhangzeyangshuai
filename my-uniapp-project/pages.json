@@ -54,6 +54,13 @@
       }
     },
     {
+      "path": "pages/doctor/department",
+      "style": {
+        "navigationBarTitleText": "科室选择",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
       "path": "pages/appointment/index",
       "style": {
         "navigationStyle": "custom",
@@ -62,11 +69,31 @@
       }
     },
     {
+      "path": "pages/doctor/disease",
+      "style": {
+        "navigationBarTitleText": "疾病选择",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
+      "path": "pages/doctor/detail",
+      "style": {
+        "navigationBarTitleText": "医生详情",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
+      "path": "pages/doctor/appointment",
+      "style": {
+        "navigationBarTitleText": "预约信息",
+        "backgroundColor": "#F5F6FA"
+      }
+    },
+    {
       "path": "pages/mine/appointments",
       "style": {
-        "navigationBarTitleText": "我的预约",
-        "navigationBarBackgroundColor": "#4a90e2",
-        "navigationBarTextStyle": "white"
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "我的预约"
       }
     },
     {
@@ -180,6 +207,32 @@
         "navigationBarBackgroundColor": "#ffffff",
         "navigationBarTextStyle": "black",
         "backgroundColor": "#f3f5fb"
+      }
+    },
+    {
+      "path": "pages/online-consult/index",
+      "style": {
+        "navigationBarTitleText": "在线问诊",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f6f7fb"
+      }
+    },
+    {
+      "path": "pages/online-consult/patient",
+      "style": {
+        "navigationBarTitleText": "选择就诊人",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f6f7fb"
+      }
+    },
+    {
+      "path": "pages/online-consult/chat",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "在线咨询",
+        "backgroundColor": "#f6f7fb"
       }
     }
   ],

@@ -13,22 +13,11 @@
     "isolatedModules": true,
     "allowJs": true,
     "noEmit": true,
-    // "types": ["@dcloudio/types"],
     "baseUrl": ".",
     "paths": {
       "@/*": ["./*"]
     }
   },
-  "include": [
-    "**/*.ts",
-    "**/*.tsx",
-    "**/*.vue",
-    "global.d.ts"
-  ],
-  "exclude": [
-    "node_modules",
-    "unpackage",
-    "dist"
-  ]
+  "include": ["**/*.ts", "**/*.tsx", "**/*.vue", "global.d.ts"],
+  "exclude": ["node_modules", "unpackage", "dist"]
 }
-
