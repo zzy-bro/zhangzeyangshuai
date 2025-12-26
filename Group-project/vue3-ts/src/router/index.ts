@@ -76,37 +76,8 @@ const router = createRouter({
   ],
 })
 
-// 路由守卫
-router.beforeEach(async (to, from, next) => {
-  const authStore = useAuthStore()
-
-  // 每次路由变化时，先同步 localStorage（用于单点登录）
-  // 这样如果 UniApp 登录后，Vue3 也能检测到
-  authStore.syncFromLocalStorage()
-
-  // 如果访问登录页且已登录，重定向到首页
-  if (to.path === '/login' && authStore.isAuthenticated) {
-    next('/')
-    return
-  }
-
-  // 如果路由需要认证
-  if (to.meta.requiresAuth) {
-    if (!authStore.isAuthenticated) {
-      // 未登录，跳转到登录页
-      next('/login')
-      return
-    }
-
-    // 验证token是否有效
-    const isValid = await authStore.validateToken()
-    if (!isValid) {
-      // Token无效，跳转到登录页
-      next('/login')
-      return
-    }
-  }
-
+// 路由守卫（已临时关闭认证拦截，所有路由均可直接访问）
+router.beforeEach((_to, _from, next) => {
   next()
 })
 

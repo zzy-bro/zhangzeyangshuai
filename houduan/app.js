@@ -12,6 +12,7 @@ require('./models/IdCardVerify');
 const authRoutes = require('./routes/auth');
 const { authenticate } = require('./middleware/auth');
 const idcardRoutes = require('./routes/idcard');
+const payRoutes = require('./routes/pay');
 
 // 创建Express应用
 const app = express();
@@ -175,6 +176,8 @@ app.get('/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 // 身份证实名认证（需要登录）
 app.use('/api/idcard', idcardRoutes);
+// 支付相关路由（需要认证）
+app.use('/api/pay', payRoutes);
 
 // 删除测试数据路由 - 删除所有测试数据（需要认证）
 app.delete('/data', authenticate, async (req, res) => {
