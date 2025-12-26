@@ -9,6 +9,7 @@ import StaffView from '../views/StaffView.vue'
 import HelpView from '../views/HelpView.vue'
 import AIAnalysisView from '../views/AIAnalysisView.vue'
 import AIAssistantView from '../views/AIAssistantView.vue'
+import HumanBodyView from '../views/HumanBodyView.vue'
 import LoginView from '../views/LoginView.vue'
 
 const router = createRouter({
@@ -64,6 +65,11 @@ const router = createRouter({
           path: 'ai-assistant',
           name: 'ai-assistant',
           component: AIAssistantView,
+        },
+        {
+          path: 'human-body',
+          name: 'human-body',
+          component: HumanBodyView,
         },
       ],
     },

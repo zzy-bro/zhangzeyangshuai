@@ -101,12 +101,12 @@
 import ThemeToggle from '@/components/ThemeToggle.vue';
 import { getCurrentTheme } from '@/utils/theme.js';
 
-export default {
+	export default {
 	components: {
 		ThemeToggle
 	},
-	data() {
-		return {
+		data() {
+			return {
 			theme: getCurrentTheme(),
 			city: '北京',
 			keyword: '',
@@ -288,8 +288,8 @@ export default {
 		onCityChanged(cityName) {
 			this.city = cityName;
 		}
+		}
 	}
-}
 </script>
 
 <style lang="scss">

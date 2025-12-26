@@ -46,6 +46,10 @@ import { RouterLink, RouterView } from 'vue-router'
           <span class="icon">🤖</span>
           <span>AI医疗助手</span>
         </RouterLink>
+        <RouterLink to="/human-body" class="nav-item" active-class="active">
+          <span class="icon">👤</span>
+          <span>3D人体模型</span>
+        </RouterLink>
       </nav>
 
       <div class="version">v1.8.5.0 版权所有 2024 ShenDu</div>

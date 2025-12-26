@@ -3,12 +3,6 @@
     <!-- 顶部状态栏和头部 -->
     <view class="top-header">
       <view class="status-bar">
-        <text class="time">12:00</text>
-        <view class="status-icons">
-          <text>📶</text>
-          <text>📶</text>
-          <text>🔋</text>
-        </view>
       </view>
       <view class="header">
         <view class="location" @click="switchCity">

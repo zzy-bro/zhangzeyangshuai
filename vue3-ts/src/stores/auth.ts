@@ -1,6 +1,13 @@
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
 
+// 扩展 Window 接口以支持自定义属性
+declare global {
+  interface Window {
+    ssoMessageListener?: (event: MessageEvent) => void
+  }
+}
+
 interface UserInfo {
   id: string
   username: string
@@ -63,7 +70,7 @@ export const useAuthStore = defineStore('auth', () => {
 
     // 监听来自UniApp的消息
     if (!window.ssoMessageListener) {
-      window.ssoMessageListener = (event) => {
+      window.ssoMessageListener = (event: MessageEvent) => {
         // 只接受来自 UniApp 的消息
         if (event.origin === 'http://localhost:5173' && event.data) {
           console.log('Vue3收到来自UniApp的消息:', event.data)
@@ -190,9 +197,10 @@ export const useAuthStore = defineStore('auth', () => {
       }
     }
 
-    // 监听错误
-    channel.onerror = (error) => {
-      console.error('Vue3 BroadcastChannel 错误:', error)
+    // 注意：BroadcastChannel 没有 onerror 属性
+    // 错误处理应该在 try-catch 中进行，或者监听 messageerror 事件
+    channel.onmessageerror = (event: MessageEvent) => {
+      console.error('Vue3 BroadcastChannel 消息错误:', event)
     }
 
     // ⚠️ 注意：不同端口无法直接通信

@@ -21,10 +21,10 @@ export async function request<T = any>(options: RequestOptions): Promise<T> {
   // 构建完整URL
   const fullUrl = url.startsWith('http') ? url : `${API_BASE_URL}${url}`
 
-  // 设置请求头
-  const headers: HeadersInit = {
+  // 设置请求头（使用可变的对象，便于添加 Authorization）
+  const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...fetchOptions.headers,
+    ...(fetchOptions.headers as Record<string, string> | undefined),
   }
 
   // 添加token
