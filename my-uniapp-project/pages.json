@@ -46,11 +46,32 @@
       }
     },
     {
+      "path": "pages/doctor/appointment-register",
+      "style": {
+        "navigationBarTitleText": "预约挂号",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
       "path": "pages/hospital-detail/index",
       "style": {
         "navigationStyle": "custom",
         "navigationBarTitleText": "医院详情",
         "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
+      "path": "pages/doctor/dept-doctors",
+      "style": {
+        "navigationBarTitleText": "科室医生",
+        "backgroundColor": "#F5F6FA"
+      }
+    },
+    {
+      "path": "pages/doctor/schedule",
+      "style": {
+        "navigationBarTitleText": "科室月排班",
+        "backgroundColor": "#F5F6FA"
       }
     },
     {

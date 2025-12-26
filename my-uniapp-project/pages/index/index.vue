@@ -413,9 +413,8 @@ const handleConsult = () => {
 
 // 预约挂号
 const handleAppointment = () => {
-  uni.showToast({
-    title: '预约挂号',
-    icon: 'none'
+  uni.navigateTo({
+    url: '/pages/doctor/appointment-register'
   })
 }
 
