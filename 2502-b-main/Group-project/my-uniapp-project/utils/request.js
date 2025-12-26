@@ -17,10 +17,23 @@ export function request(options) {
   return new Promise((resolve, reject) => {
     const { url, method = 'GET', data = {}, needAuth = true } = options;
 
+    // 获取token
+    let token = '';
+    if (needAuth) {
+      try {
+        token = uni.getStorageSync('token') || '';
+      } catch (e) {
+        console.error('获取token失败:', e);
+      }
+    }
+
     // 构建请求头
     const header = {
       'Content-Type': 'application/json',
     };
+    if (token && needAuth) {
+      header['Authorization'] = `Bearer ${token}`;
+    }
 
     // 显示加载提示
     uni.showLoading({
@@ -55,11 +68,17 @@ export function request(options) {
             resolve(result);
           }
         } else if (res.statusCode === 401) {
-          // 未授权
+          // 未授权，清除token并跳转登录
+          uni.removeStorageSync('token');
           uni.showToast({
-            title: '未授权访问',
+            title: '登录已过期，请重新登录',
             icon: 'none',
           });
+          setTimeout(() => {
+            uni.reLaunch({
+              url: '/pages/login/login',
+            });
+          }, 1500);
           reject(res.data);
         } else {
           // 其他HTTP错误

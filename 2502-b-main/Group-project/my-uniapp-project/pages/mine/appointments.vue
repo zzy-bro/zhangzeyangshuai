@@ -58,10 +58,10 @@
           <view class="patient-info">
             <text class="patient-text">就诊人:{{ item.patientName }} {{ item.date }} {{ item.time }}</text>
           </view>
-          <view class="price-info">
+          <view class="price-info" @click="goPay(item)">
             <text class="price-text">¥{{ item.price }}</text>
           </view>
-    </view>
+        </view>
       </view>
     </scroll-view>
 
@@ -73,6 +73,7 @@
 <script>
 import ThemeToggle from '@/components/ThemeToggle.vue';
 import { getCurrentTheme } from '@/utils/theme.js';
+import { post } from '@/utils/api.js';
 
 export default {
   components: {
@@ -141,6 +142,14 @@ export default {
   onLoad(query) {
     if (query && query.type) {
       this.activeTab = query.type;
+    }
+    // 支付完成后回跳时，显示提示
+    if (query && (query.status === 'success' || query.from === 'alipay')) {
+      uni.showToast({
+        title: '支付成功',
+        icon: 'success',
+        duration: 2000,
+      })
     }
   },
   onShow() {
@@ -212,6 +221,72 @@ export default {
       } catch (e) {
         console.warn('主题更新失败:', e);
         this.theme = getCurrentTheme();
+      }
+    },
+    async goPay(item) {
+      try {
+        const amount = item.price;
+        if (!amount) {
+          uni.showToast({
+            title: '金额无效，无法发起支付',
+            icon: 'none'
+          });
+          return;
+        }
+
+        // 显示加载提示
+        uni.showLoading({
+          title: '正在创建支付订单...',
+          mask: true
+        });
+
+        const res = await post('/pay/alipay/createOrder', {
+          amount,
+          subject: `${item.doctorName}就诊费用`,
+          appointmentId: item.id || ''
+        });
+
+        uni.hideLoading();
+
+        if (!res || !res.payUrl) {
+          uni.showToast({
+            title: res?.message || '创建支付订单失败',
+            icon: 'none',
+            duration: 2000
+          });
+          return;
+        }
+
+        // 跳转到支付宝支付页面
+        // #ifdef H5
+        if (typeof window !== 'undefined') {
+          // 使用新窗口打开支付页面（移动端会自动适配）
+          window.location.href = res.payUrl;
+        } else {
+          uni.showToast({
+            title: '当前环境不支持支付跳转',
+            icon: 'none'
+          });
+        }
+        // #endif
+        
+        // #ifndef H5
+        // 非H5环境（如小程序、App）需要使用相应的支付SDK
+        uni.showToast({
+          title: '请在H5浏览器中完成支付',
+          icon: 'none',
+          duration: 2000
+        });
+        // #endif
+      } catch (error) {
+        uni.hideLoading();
+        console.error('发起支付失败:', error);
+        const errorMsg = error?.message || error?.data?.message || '发起支付失败';
+        uni.showToast({
+          title: errorMsg,
+          icon: 'none',
+          duration: 2000
+        });
       }
     }
   }
