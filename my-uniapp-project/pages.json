@@ -54,6 +54,14 @@
       }
     },
     {
+      "path": "pages/login/login",
+      "style": {
+        "navigationBarTitleText": "登录",
+        "navigationStyle": "custom",
+        "backgroundColor": "#667eea"
+      }
+    },
+    {
       "path": "pages/doctor/department",
       "style": {
         "navigationBarTitleText": "科室选择",

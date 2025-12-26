@@ -113,7 +113,72 @@
         
         <!-- 患者评价 -->
         <view v-if="activeTab === 'comments'" class="comments-section">
-          <text class="section-placeholder">患者评价内容</text>
+          <!-- 评价统计 -->
+          <view class="comments-stats">
+            <view class="rating-overview">
+              <view class="rating-main">
+                <text class="rating-score">{{ averageRating.toFixed(1) }}</text>
+                <view class="rating-stars">
+                  <text v-for="i in 5" :key="i" class="star" :class="{ 'active': i <= Math.round(averageRating) }">★</text>
+                </view>
+              </view>
+              <text class="rating-count">{{ totalComments }} 条评价</text>
+            </view>
+            
+            <!-- 评分分布 -->
+            <view class="rating-distribution">
+              <view class="distribution-item" v-for="i in 5" :key="i">
+                <text class="distribution-label">{{ i }}星</text>
+                <view class="distribution-bar">
+                  <view class="bar-fill" :style="{ width: `${Math.random() * 100}%` }"></view>
+                </view>
+                <text class="distribution-count">{{ Math.floor(Math.random() * 20) }}</text>
+              </view>
+            </view>
+          </view>
+          
+          <!-- 评价列表 -->
+          <view class="comments-list">
+            <view 
+              v-for="comment in comments" 
+              :key="comment.id" 
+              class="comment-item"
+            >
+              <!-- 评论头部 -->
+              <view class="comment-header">
+                <view class="user-info">
+                  <image :src="comment.userAvatar" mode="aspectFill" class="user-avatar"></image>
+                  <view class="user-details">
+                    <text class="user-name">{{ comment.userName }}</text>
+                    <view class="comment-meta">
+                      <text class="department">{{ comment.department }} · {{ comment.doctorName }}</text>
+                      <text class="comment-date">{{ comment.date }}</text>
+                    </view>
+                  </view>
+                </view>
+                <view class="comment-rating">
+                  <text v-for="i in 5" :key="i" class="star" :class="{ 'active': i <= comment.rating }">★</text>
+                </view>
+              </view>
+              
+              <!-- 评论内容 -->
+              <text class="comment-content">{{ comment.content }}</text>
+              
+              <!-- 评论底部 -->
+              <view class="comment-footer">
+                <view class="helpful-info">
+                  <uni-icons type="like" size="18" color="#999"></uni-icons>
+                  <text class="helpful-count">{{ comment.helpfulCount }}</text>
+                </view>
+              </view>
+            </view>
+          </view>
+          
+          <!-- 查看更多 -->
+          <view v-if="comments.length > 0" class="view-more-comments">
+            <text class="view-more-text">查看更多评价</text>
+            <uni-icons type="right" size="16" color="#4a90e2"></uni-icons>
+          </view>
         </view>
         
         <!-- 交通指南 -->
@@ -175,6 +240,18 @@ interface Hospital {
   }>
 }
 
+interface PatientComment {
+  id: number
+  userName: string
+  userAvatar: string
+  rating: number
+  content: string
+  date: string
+  department: string
+  doctorName: string
+  helpfulCount: number
+}
+
 interface NavTab {
   key: string
   label: string
@@ -199,6 +276,9 @@ const loading = ref<boolean>(true)
 const error = ref<string>('')
 const isFavorite = ref<boolean>(false)
 const hospital = ref<Hospital | null>(null)
+const comments = ref<PatientComment[]>([])
+const totalComments = ref<number>(0)
+const averageRating = ref<number>(0)
 
 // 导航标签
 const activeTab = ref<string>('service')
@@ -280,6 +360,70 @@ const fetchHospitalDetail = async () => {
         rating: '',
         cost: ''
       }
+      
+      // 模拟患者评价数据
+      comments.value = [
+        {
+          id: 1,
+          userName: '张先生',
+          userAvatar: '/static/avatar/default-avatar.png',
+          rating: 5,
+          content: '医生很专业，态度也很好，解答了我很多疑问，治疗效果也不错，值得推荐！',
+          date: '2025-12-20',
+          department: '内科',
+          doctorName: '李医生',
+          helpfulCount: 15
+        },
+        {
+          id: 2,
+          userName: '李女士',
+          userAvatar: '/static/avatar/default-avatar.png',
+          rating: 4,
+          content: '医院环境很好，服务态度不错，就是等待时间有点长，总体还是满意的。',
+          date: '2025-12-18',
+          department: '眼科',
+          doctorName: '王医生',
+          helpfulCount: 8
+        },
+        {
+          id: 3,
+          userName: '王先生',
+          userAvatar: '/static/avatar/default-avatar.png',
+          rating: 5,
+          content: '医生经验丰富，手术很成功，术后恢复也很快，非常感谢！',
+          date: '2025-12-15',
+          department: '普外科',
+          doctorName: '赵医生',
+          helpfulCount: 22
+        },
+        {
+          id: 4,
+          userName: '陈女士',
+          userAvatar: '/static/avatar/default-avatar.png',
+          rating: 3,
+          content: '医生看病很仔细，就是医院人太多了，挂号有点困难。',
+          date: '2025-12-10',
+          department: '妇科',
+          doctorName: '刘医生',
+          helpfulCount: 5
+        },
+        {
+          id: 5,
+          userName: '张先生',
+          userAvatar: '/static/avatar/default-avatar.png',
+          rating: 5,
+          content: '医院设施很新，医生和护士都很有耐心，非常满意这次就诊体验。',
+          date: '2025-12-05',
+          department: '口腔科',
+          doctorName: '孙医生',
+          helpfulCount: 13
+        }
+      ]
+      
+      totalComments.value = comments.value.length
+      // 计算平均评分
+      const totalRating = comments.value.reduce((sum, comment) => sum + comment.rating, 0)
+      averageRating.value = totalRating / totalComments.value
     }
   } catch (err) {
     error.value = '获取医院详情失败，请重试'
@@ -842,5 +986,218 @@ onMounted(() => {
   color: #999;
   font-size: 28rpx;
   padding: 80rpx 0;
+}
+
+// 患者评价部分
+.comments-section {
+  margin-top: 30rpx;
+}
+
+// 评价统计
+.comments-stats {
+  background: #f5f5f5;
+  border-radius: 12rpx;
+  padding: 30rpx;
+  margin-bottom: 30rpx;
+}
+
+.rating-overview {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 30rpx;
+}
+
+.rating-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12rpx;
+}
+
+.rating-score {
+  font-size: 64rpx;
+  font-weight: bold;
+  color: #ff7d00;
+}
+
+.rating-stars {
+  display: flex;
+  gap: 8rpx;
+}
+
+.star {
+  font-size: 28rpx;
+  color: #ddd;
+  
+  &.active {
+    color: #ff7d00;
+  }
+}
+
+.rating-count {
+  font-size: 24rpx;
+  color: #999;
+}
+
+// 评分分布
+.rating-distribution {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.distribution-item {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.distribution-label {
+  font-size: 24rpx;
+  color: #666;
+  width: 50rpx;
+  text-align: left;
+}
+
+.distribution-bar {
+  flex: 1;
+  height: 10rpx;
+  background: #ddd;
+  border-radius: 5rpx;
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  background: #ff7d00;
+  border-radius: 5rpx;
+}
+
+.distribution-count {
+  font-size: 24rpx;
+  color: #999;
+  width: 60rpx;
+  text-align: right;
+}
+
+// 评价列表
+.comments-list {
+  display: flex;
+  flex-direction: column;
+  gap: 30rpx;
+}
+
+.comment-item {
+  padding-bottom: 30rpx;
+  border-bottom: 1rpx solid #eee;
+  
+  &:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+}
+
+.comment-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 16rpx;
+}
+
+.user-info {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.user-avatar {
+  width: 60rpx;
+  height: 60rpx;
+  border-radius: 50%;
+  background: #f0f0f0;
+}
+
+.user-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.user-name {
+  font-size: 28rpx;
+  font-weight: bold;
+  color: #333;
+}
+
+.comment-meta {
+  display: flex;
+  gap: 20rpx;
+  font-size: 22rpx;
+  color: #999;
+}
+
+.department {
+  color: #666;
+}
+
+.comment-date {
+  color: #999;
+}
+
+.comment-rating {
+  display: flex;
+  gap: 6rpx;
+}
+
+.comment-rating .star {
+  font-size: 22rpx;
+}
+
+.comment-content {
+  font-size: 26rpx;
+  color: #333;
+  line-height: 1.6;
+  margin-bottom: 16rpx;
+  display: block;
+}
+
+.comment-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.helpful-info {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  font-size: 22rpx;
+  color: #999;
+}
+
+.helpful-count {
+  color: #999;
+}
+
+// 查看更多
+.view-more-comments {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  margin-top: 40rpx;
+  padding: 20rpx;
+  background: #f5f5f5;
+  border-radius: 50rpx;
+  font-size: 26rpx;
+  color: #4a90e2;
+  cursor: pointer;
+  
+  &:active {
+    background: #e8e8e8;
+  }
+}
+
+.view-more-text {
+  color: #4a90e2;
 }
 </style>

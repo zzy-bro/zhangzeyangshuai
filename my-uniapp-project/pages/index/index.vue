@@ -1,15 +1,7 @@
 <template>
-  <view class="container">
+	<view class="container">
     <!-- 顶部状态栏和头部 -->
     <view class="top-header">
-      <view class="status-bar">
-        <text class="time">12:00</text>
-        <view class="status-icons">
-          <text>📶</text>
-          <text>📶</text>
-          <text>🔋</text>
-        </view>
-      </view>
       <view class="header">
         <view class="location" @click="switchCity">
           <uni-icons type="location" size="18" color="#333"></uni-icons>
@@ -258,7 +250,7 @@
       </view>
     </view>
 
-    <!-- 主题切换按钮 -->
+<!-- 主题切换按钮 -->
     <ThemeToggle />
   </view>
 </template>
@@ -505,6 +497,10 @@ const loadCity = () => {
   }
 }
 
+// 页面加载时读取保存的城市和获取医院数据
+onMounted(() => {
+  loadCity()
+})
 // 使用事件总线监听城市变化（实时更新）
 // @ts-ignore
 if (typeof uni !== 'undefined' && uni.$on) {
@@ -546,6 +542,54 @@ onMounted(() => {
   background: var(--card-bg, #fff);
   box-shadow: 0 2rpx 10rpx var(--shadow-color, rgba(0, 0, 0, 0.05));
   padding-top: var(--status-bar-height, 44px);
+  transition: background-color 0.3s ease;
+}
+
+.top-header .header {
+  display: flex;
+  align-items: center;
+  padding: 20rpx 30rpx;
+  box-sizing: border-box;
+  gap: 20rpx;
+}
+
+.top-header .header .location {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  white-space: nowrap;
+}
+
+.top-header .header .location .location-text {
+  font-size: 28rpx;
+  color: var(--text-color, #333);
+  transition: color 0.3s ease;
+}
+
+.top-header .header .search-box {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  background: var(--bg-color, #f5f5f5);
+  border-radius: 50rpx;
+  padding: 16rpx 24rpx;
+  gap: 12rpx;
+  transition: background-color 0.3s ease;
+}
+
+.top-header .header .search-box .search-input {
+  flex: 1;
+  font-size: 26rpx;
+  color: var(--text-color, #333);
+  transition: color 0.3s ease;
+}
+
+.top-header .header .search-box .placeholder {
+  color: var(--text-color-tertiary, #999);
+}
+
+.top-header .header .chat-icon {
+  padding: 8rpx;
 }
 
 .status-bar {
