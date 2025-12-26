@@ -1,0 +1,115 @@
+/**
+ * uni-app 请求工具
+ * 统一处理请求、token、错误处理
+ */
+
+const BASE_URL = 'http://localhost:3000/api'; // 后端API基础地址
+
+/**
+ * 统一请求方法
+ * @param {Object} options 请求配置
+ * @param {String} options.url 请求路径（相对路径）
+ * @param {String} options.method 请求方法 GET/POST/PUT/DELETE
+ * @param {Object} options.data 请求数据
+ * @param {Boolean} options.needAuth 是否需要认证（默认true）
+ */
+export function request(options) {
+  return new Promise((resolve, reject) => {
+    const { url, method = 'GET', data = {}, needAuth = true } = options;
+
+    // 构建请求头
+    const header = {
+      'Content-Type': 'application/json',
+    };
+
+    // 显示加载提示
+    uni.showLoading({
+      title: '处理中...',
+      mask: true,
+    });
+
+    uni.request({
+      url: BASE_URL + url,
+      method: method,
+      data: data,
+      header: header,
+      success: (res) => {
+        uni.hideLoading();
+
+        // HTTP状态码检查
+        if (res.statusCode === 200 || res.statusCode === 201) {
+          const result = res.data;
+
+          // 业务状态检查
+          if (result.success === false) {
+            // 业务失败
+            const errorMsg = result.message || '请求失败';
+            uni.showToast({
+              title: errorMsg,
+              icon: 'none',
+              duration: 2000,
+            });
+            reject(result);
+          } else {
+            // 成功
+            resolve(result);
+          }
+        } else if (res.statusCode === 401) {
+          // 未授权
+          uni.showToast({
+            title: '未授权访问',
+            icon: 'none',
+          });
+          reject(res.data);
+        } else {
+          // 其他HTTP错误
+          const errorMsg = res.data?.message || `请求失败(${res.statusCode})`;
+          uni.showToast({
+            title: errorMsg,
+            icon: 'none',
+          });
+          reject(res.data);
+        }
+      },
+      fail: (err) => {
+        uni.hideLoading();
+        console.error('请求失败:', err);
+        uni.showToast({
+          title: '网络请求失败，请检查网络连接',
+          icon: 'none',
+          duration: 2000,
+        });
+        reject(err);
+      },
+    });
+  });
+}
+
+/**
+ * GET请求
+ */
+export function get(url, data = {}, needAuth = true) {
+  return request({ url, method: 'GET', data, needAuth });
+}
+
+/**
+ * POST请求
+ */
+export function post(url, data = {}, needAuth = true) {
+  return request({ url, method: 'POST', data, needAuth });
+}
+
+/**
+ * PUT请求
+ */
+export function put(url, data = {}, needAuth = true) {
+  return request({ url, method: 'PUT', data, needAuth });
+}
+
+/**
+ * DELETE请求
+ */
+export function del(url, data = {}, needAuth = true) {
+  return request({ url, method: 'DELETE', data, needAuth });
+}
+

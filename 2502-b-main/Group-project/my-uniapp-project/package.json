@@ -1,0 +1,6 @@
+{
+  "devDependencies": {
+    "@dcloudio/types": "^3.4.28",
+    "typescript": "^5.9.3"
+  }
+}
