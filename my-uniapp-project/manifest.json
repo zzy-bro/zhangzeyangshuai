@@ -16,7 +16,13 @@
             "autoclose" : true,
             "delay" : 0
         },
-        "modules" : {},
+        "modules" : {
+            "Maps" : {
+                "amap" : {
+                    "apiKey" : "aab8394f9ad4c8088514c3a844880440"
+                }
+            }
+        },
         /* 模块配置 */
         "distribute" : {
             /* 应用发布信息 */
@@ -43,6 +49,11 @@
             "ios" : {},
             /* ios打包配置 */
             "sdkConfigs" : {}
+        },
+        "map" : {
+            "amap" : {
+                "apiKey" : "aab8394f9ad4c8088514c3a844880440"
+            }
         }
     },
     /* SDK配置 */
@@ -54,7 +65,18 @@
         "setting" : {
             "urlCheck" : false
         },
-        "usingComponents" : true
+        "usingComponents" : true,
+        "permission" : {
+            "scope.userLocation" : {
+                "desc" : "你的位置信息将用于小程序定位"
+            }
+        },
+        "plugins" : {
+            "amapPlugin" : {
+                "version" : "1.0.1",
+                "provider" : "wx63ff832031bd5416"
+            }
+        }
     },
     "vueVersion" : "3"
 }
