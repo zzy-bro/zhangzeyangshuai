@@ -61,7 +61,7 @@
           <view class="price-info">
             <text class="price-text">¥{{ item.price }}</text>
           </view>
-        </view>
+    </view>
       </view>
     </scroll-view>
 
@@ -296,8 +296,8 @@ export default {
   [data-theme="dark"] & {
     background-color: #2d2d2d;
     border-bottom-color: #404040;
-  }
-  
+}
+
   .tab-item {
     position: relative;
     flex: 1;
@@ -385,8 +385,8 @@ export default {
       border-radius: 12rpx;
       margin-right: 24rpx;
       flex-shrink: 0;
-    }
-    
+}
+
     .doctor-details {
       flex: 1;
       display: flex;
@@ -398,8 +398,8 @@ export default {
         margin-bottom: 8rpx;
         
         .doctor-name {
-          font-size: 32rpx;
-          font-weight: 700;
+  font-size: 32rpx;
+  font-weight: 700;
           color: var(--text-color);
           margin-right: 12rpx;
           transition: color 0.3s ease;
@@ -424,8 +424,8 @@ export default {
         color: var(--text-color-secondary);
         margin-bottom: 6rpx;
         transition: color 0.3s ease;
-      }
-      
+}
+
       .expertise {
         font-size: 24rpx;
         color: var(--text-color-tertiary);
@@ -536,7 +536,7 @@ export default {
       flex: 1;
       
       .patient-text {
-        font-size: 26rpx;
+  font-size: 26rpx;
         color: var(--text-color);
         transition: color 0.3s ease;
       }

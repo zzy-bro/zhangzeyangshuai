@@ -40,26 +40,35 @@
 
     <!-- 服务卡片 -->
     <view class="service-cards">
-      <view class="service-card" @click="handleAppointment">
+      <view class="service-card" @click="handleServiceClick('department')">
         <view class="card-header">
-          <view class="card-title">预约挂号</view>
-          <uni-icons type="arrowright" size="16" color="#999"></uni-icons>
+          <text class="card-title">专科专病</text>
+          <text class="card-tag blue">
+            <uni-icons type="lightning" size="14" color="#fff"></uni-icons>
+            5000+科室
+          </text>
         </view>
-        <view class="card-subtitle">全国4000+医院</view>
-        <view class="card-tag orange">互联网医院</view>
-        <view class="card-bg-icon">➕</view>
+        <text class="card-subtitle">权威专科医生在线诊疗</text>
+        <text class="card-bg-icon">🏥</text>
       </view>
-      <view class="service-card" @click="handleOnlineConsult">
+      <view class="service-card" @click="handleServiceClick('doctor')">
         <view class="card-header">
-          <view class="card-title">在线问诊</view>
-          <uni-icons type="arrowright" size="16" color="#999"></uni-icons>
+          <text class="card-title">找医生</text>
+          <text class="card-tag orange">10万+医生</text>
         </view>
-        <view class="card-subtitle">知名专家,5分钟回复</view>
-        <view class="card-tag blue">
-          <text class="lightning">⚡</text>
-          <text>急速</text>
+        <text class="card-subtitle">权威专家 专业诊疗</text>
+        <text class="card-bg-icon">👨‍⚕️</text>
+      </view>
+      <view class="service-card" @click="handleServiceClick('appointment')">
+        <view class="card-header">
+          <text class="card-title">预约挂号</text>
+          <text class="card-tag blue">
+            <uni-icons type="lightning" size="14" color="#fff"></uni-icons>
+            500+医院
+          </text>
         </view>
-        <view class="card-bg-icon">🩺</view>
+        <text class="card-subtitle">快速预约 轻松就医</text>
+        <text class="card-bg-icon">📅</text>
       </view>
     </view>
 
@@ -67,20 +76,50 @@
     <view class="hospital-section">
       <view class="section-header">
         <text class="section-title">热门医院</text>
-        <scroll-view class="category-tabs" scroll-x show-scrollbar="false">
-          <view class="tab-item" :class="{ active: activeTab === 'all' }" @click="switchTab('all')">热门医院</view>
-          <view class="tab-item" :class="{ active: activeTab === 'dental' }" @click="switchTab('dental')">口腔医院</view>
-          <view class="tab-item" :class="{ active: activeTab === 'orthopedic' }" @click="switchTab('orthopedic')">骨科医院</view>
-          <view class="tab-item" :class="{ active: activeTab === 'gynecology' }" @click="switchTab('gynecology')">妇科医院</view>
-          <view class="tab-item" :class="{ active: activeTab === 'children' }" @click="switchTab('children')">儿童医院</view>
-        </scroll-view>
+        <view class="category-tabs">
+          <view 
+            class="tab-item" 
+            :class="{ active: activeTab === 'all' }" 
+            @click="activeTab = 'all'"
+          >
+            全部
+          </view>
+          <view 
+            class="tab-item" 
+            :class="{ active: activeTab === 'comprehensive' }" 
+            @click="activeTab = 'comprehensive'"
+          >
+            综合医院
+          </view>
+          <view 
+            class="tab-item" 
+            :class="{ active: activeTab === 'children' }" 
+            @click="activeTab = 'children'"
+          >
+            儿童医院
+          </view>
+          <view 
+            class="tab-item" 
+            :class="{ active: activeTab === 'women' }" 
+            @click="activeTab = 'women'"
+          >
+            妇产医院
+          </view>
+          <view 
+            class="tab-item" 
+            :class="{ active: activeTab === 'orthopedics' }" 
+            @click="activeTab = 'orthopedics'"
+          >
+            骨科医院
+          </view>
+        </view>
       </view>
       <scroll-view class="hospital-scroll" scroll-x show-scrollbar="false">
         <view 
+          class="hospital-card" 
           v-for="hospital in hospitals" 
-          :key="hospital.id" 
-          class="hospital-card"
-          @click="selectHospital(hospital.id)"
+          :key="hospital.id"
+          @click="navigateToHospitalDetail(hospital)"
         >
           <view class="hospital-image">
             <image :src="hospital.image" mode="aspectFill" class="hospital-img"></image>
@@ -89,7 +128,7 @@
           </view>
           <view class="hospital-info">
             <text class="hospital-name">{{ hospital.name }}</text>
-            <text class="hospital-appointments">{{ hospital.appointments }}预约</text>
+            <text class="hospital-appointments">{{ hospital.appointments }}人预约</text>
           </view>
         </view>
       </scroll-view>
@@ -99,16 +138,16 @@
     <view class="specialty-section">
       <view class="section-header-row">
         <text class="section-title">专科专病</text>
-        <text class="view-more" @click="viewMoreSpecialties">查看更多></text>
+        <text class="view-more">查看更多</text>
       </view>
       <view class="specialty-grid">
         <view 
+          class="specialty-item" 
           v-for="specialty in specialties" 
-          :key="specialty.id" 
-          class="specialty-item"
-          @click="selectSpecialty(specialty.id)"
+          :key="specialty.id"
+          @click="navigateToSpecialtyDetail(specialty)"
         >
-          <view class="specialty-icon">{{ specialty.icon }}</view>
+          <text class="specialty-icon">{{ specialty.icon }}</text>
           <text class="specialty-name">{{ specialty.name }}</text>
         </view>
       </view>
@@ -121,96 +160,84 @@
           <view 
             class="doctor-tab-item" 
             :class="{ active: activeDoctorTab === 'selected' }" 
-            @click="switchDoctorTab('selected')"
+            @click="activeDoctorTab = 'selected'"
           >
-            严选专家
+            精选专家
           </view>
           <view 
             class="doctor-tab-item" 
-            :class="{ active: activeDoctorTab === 'dental' }" 
-            @click="switchDoctorTab('dental')"
+            :class="{ active: activeDoctorTab === 'recommended' }" 
+            @click="activeDoctorTab = 'recommended'"
           >
-            口腔专家
+            推荐专家
           </view>
           <view 
             class="doctor-tab-item" 
-            :class="{ active: activeDoctorTab === 'orthopedic' }" 
-            @click="switchDoctorTab('orthopedic')"
+            :class="{ active: activeDoctorTab === 'popular' }" 
+            @click="activeDoctorTab = 'popular'"
           >
-            骨科专家
+            热门专家
           </view>
           <view 
             class="doctor-tab-item" 
-            :class="{ active: activeDoctorTab === 'gynecology' }" 
-            @click="switchDoctorTab('gynecology')"
+            :class="{ active: activeDoctorTab === 'all' }" 
+            @click="activeDoctorTab = 'all'"
           >
-            妇科专家
-          </view>
-          <view 
-            class="doctor-tab-item" 
-            :class="{ active: activeDoctorTab === 'pediatrics' }" 
-            @click="switchDoctorTab('pediatrics')"
-          >
-            儿科
+            全部专家
           </view>
         </scroll-view>
       </view>
-      
-      <view class="doctor-list">
+      <scroll-view class="doctor-list" scroll-y>
         <view 
+          class="doctor-card" 
           v-for="doctor in doctors" 
-          :key="doctor.id" 
-          class="doctor-card"
-          @click="selectDoctor(doctor.id)"
+          :key="doctor.id"
         >
           <view class="doctor-avatar">
             <image :src="doctor.avatar" mode="aspectFill" class="avatar-img"></image>
           </view>
-          <button class="appointment-btn" @click.stop="handleDoctorAppointment(doctor.id)">预约</button>
-          
+          <button class="appointment-btn" @click="handleAppointment(doctor)">立即预约</button>
           <view class="doctor-info">
             <view class="doctor-name-row">
               <text class="doctor-name">{{ doctor.name }}</text>
               <text class="doctor-title">{{ doctor.title }}</text>
             </view>
-            <view class="doctor-hospital">{{ doctor.hospital }}</view>
-            <view class="doctor-department">{{ doctor.department }}</view>
+            <text class="doctor-hospital">{{ doctor.hospital }}</text>
+            <text class="doctor-department">{{ doctor.department }}</text>
             <view class="doctor-specialties">
-              <text class="specialties-label">擅长:</text>
+              <text class="specialties-label">擅长：</text>
               <text class="specialties-text">{{ doctor.specialties }}</text>
             </view>
             <view class="doctor-actions">
-              <view class="action-item" @click.stop="handleAppointmentRegistration(doctor.id)">
-                <uni-icons type="checkmarkempty" size="14" color="#4a90e2"></uni-icons>
-                <text class="action-text">预约挂号(多点)</text>
+              <view class="action-item">
+                <uni-icons type="star" size="16" color="#FF8C42"></uni-icons>
+                <text class="action-text">预约挂号</text>
               </view>
-              <view class="action-item" @click.stop="handleOnlineConsultation(doctor.id)">
-                <uni-icons type="checkmarkempty" size="14" color="#4a90e2"></uni-icons>
+              <view class="action-item">
+                <uni-icons type="chatbox" size="16" color="#4A90E2"></uni-icons>
                 <text class="action-text">在线咨询</text>
               </view>
             </view>
           </view>
         </view>
-      </view>
+      </scroll-view>
     </view>
 
     <!-- 医说 -->
     <view class="medical-talk-section">
       <view class="section-header-row">
         <text class="section-title">医说</text>
-        <text class="view-more" @click="viewMoreMedicalTalk">查看更多></text>
+        <text class="view-more">查看更多</text>
       </view>
-      
       <view class="article-list">
         <view 
+          class="article-card" 
           v-for="article in articles" 
-          :key="article.id" 
-          class="article-card"
-          @click="selectArticle(article.id)"
+          :key="article.id"
         >
           <view class="article-content">
-            <view class="article-title">{{ article.title }}</view>
-            <view class="article-subtitle">{{ article.subtitle }}</view>
+            <text class="article-title">{{ article.title }}</text>
+            <text class="article-subtitle">{{ article.subtitle }}</text>
             <view class="article-meta">
               <text class="read-count">{{ article.readCount }}阅读</text>
               <text class="article-date">{{ article.date }}</text>
@@ -223,15 +250,14 @@
       </view>
     </view>
 
-	</view>
-  
-  <!-- 主题切换按钮 -->
-  <ThemeToggle />
+<!-- 主题切换按钮 -->
+    <ThemeToggle />
+  </view>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import { isAuthenticated, validateToken } from '@/utils/auth.js'
+// @ts-ignore
 import ThemeToggle from '@/components/ThemeToggle.vue'
 
 interface Hospital {
@@ -272,242 +298,101 @@ const activeDoctorTab = ref('selected')
 // 当前城市
 const currentCity = ref('北京')
 
-// 医院数据
+// 模拟医院数据
 const hospitals = ref<Hospital[]>([
-  { 
-    id: 1, 
-    name: '北京协和医院', 
-    distance: '1.2km',
-    appointments: '120万',
-    image: '/static/hospital/hospital.png'
+  {
+    id: 1,
+    name: '北京协和医院',
+    distance: '2.5km',
+    appointments: '2580',
+    image: 'https://example.com/hospital1.jpg'
   },
-  { 
-    id: 2, 
-    name: '北京大学第一医院', 
-    distance: '2.4km',
-    appointments: '80万',
-    image: '/static/hospital/hospital2.png'
+  {
+    id: 2,
+    name: '北京积水潭医院',
+    distance: '3.8km',
+    appointments: '1950',
+    image: 'https://example.com/hospital2.jpg'
   },
-  { 
-    id: 3, 
-    name: '解放军301医院', 
-    distance: '3.6km',
-    appointments: '79万',
-    image: '/static/hospital/hospital3.png'
-  },
+  {
+    id: 3,
+    name: '北京儿童医院',
+    distance: '5.2km',
+    appointments: '3240',
+    image: 'https://example.com/hospital3.jpg'
+  }
 ])
 
-// 专科数据
+// 模拟专科数据
 const specialties = ref<Specialty[]>([
-  { id: 1, name: '外科', icon: '✂️' },
-  { id: 2, name: '内科', icon: '🩺' },
-  { id: 3, name: '心脑血管', icon: '❤️' },
-  { id: 4, name: '整形科', icon: '📷' },
-  { id: 5, name: '皮肤科', icon: '✋' },
-  { id: 6, name: '妇科', icon: '👩' },
-  { id: 7, name: '儿科', icon: '👶' },
-  { id: 8, name: '眼科', icon: '👁️' },
-  { id: 9, name: '内分泌科', icon: '➕' },
-  { id: 10, name: '药', icon: '💊' },
+  { id: 1, name: '内科', icon: '🫀' },
+  { id: 2, name: '外科', icon: '💉' },
+  { id: 3, name: '儿科', icon: '👶' },
+  { id: 4, name: '妇产科', icon: '👩‍🍼' },
+  { id: 5, name: '眼科', icon: '👁️' },
+  { id: 6, name: '口腔科', icon: '🦷' },
+  { id: 7, name: '皮肤科', icon: '🩹' },
+  { id: 8, name: '骨科', icon: '🦴' },
+  { id: 9, name: '神经内科', icon: '🧠' },
+  { id: 10, name: '心血管内科', icon: '❤️' }
 ])
 
-// 医生数据
+// 模拟医生数据
 const doctors = ref<Doctor[]>([
   {
     id: 1,
-    name: '王医生',
+    name: '张医生',
     title: '主任医师',
-    hospital: '北京大学第一医院',
-    department: '心血管内科',
-    specialties: '心血管疾病、心脏病、冠心病、心胸血...',
-    avatar: '/static/doctor/doctor1.png'
+    hospital: '北京协和医院',
+    department: '内科',
+    specialties: '心血管疾病、高血压、冠心病',
+    avatar: 'https://example.com/doctor1.jpg'
   },
   {
     id: 2,
-    name: '王医生',
-    title: '主任医师',
-    hospital: '北京大学第一医院',
-    department: '心血管内科',
-    specialties: '心血管疾病、心脏病、冠心病、心胸血...',
-    avatar: '/static/doctor/doctor1.png'
+    name: '李医生',
+    title: '副主任医师',
+    hospital: '北京积水潭医院',
+    department: '骨科',
+    specialties: '骨折、关节炎、脊柱疾病',
+    avatar: 'https://example.com/doctor2.jpg'
   },
   {
     id: 3,
     name: '王医生',
-    title: '主任医师',
-    hospital: '北京大学第一医院',
-    department: '心血管内科',
-    specialties: '心血管疾病、心脏病、冠心病、心胸血...',
-    avatar: '/static/doctor/doctor1.png'
-  },
-  {
-    id: 4,
-    name: '王医生',
-    title: '主任医师',
-    hospital: '北京大学第一医院',
-    department: '心血管内科',
-    specialties: '心血管疾病、心脏病、冠心病、心胸血...',
-    avatar: '/static/doctor/doctor1.png'
-  },
-  {
-    id: 5,
-    name: '王医生',
-    title: '主任医师',
-    hospital: '北京大学第一医院',
-    department: '心血管内科',
-    specialties: '心血管疾病、心脏病、冠心病、心胸血...',
-    avatar: '/static/doctor/doctor1.png'
+    title: '主治医师',
+    hospital: '北京儿童医院',
+    department: '儿科',
+    specialties: '小儿感冒、发热、腹泻',
+    avatar: 'https://example.com/doctor3.jpg'
   }
 ])
 
-// 医说文章数据
+// 模拟医说文章数据
 const articles = ref<Article[]>([
   {
     id: 1,
-    title: '空腹能不能吃汤圆? 无糖汤圆不"胖人"吗?',
-    subtitle: '元宵吃汤圆,有什么禁忌吗?',
-    readCount: '8908',
-    date: '2020-03-03',
-    image: '/static/logo.png'
+    title: '如何预防高血压',
+    subtitle: '专家教你科学预防高血压',
+    readCount: '1.2万',
+    date: '2023-10-15',
+    image: 'https://example.com/article1.jpg'
   },
   {
     id: 2,
-    title: '空腹能不能吃汤圆? 无糖汤圆不"胖人"吗?',
-    subtitle: '元宵吃汤圆,有什么禁忌吗?',
-    readCount: '8908',
-    date: '2020-03-03',
-    image: '/static/logo.png'
-  },
-  {
-    id: 3,
-    title: '空腹能不能吃汤圆? 无糖汤圆不"胖人"吗?',
-    subtitle: '元宵吃汤圆,有什么禁忌吗?',
-    readCount: '8908',
-    date: '2020-03-03',
-    image: '/static/logo.png'
-  },
-  {
-    id: 4,
-    title: '空腹能不能吃汤圆? 无糖汤圆不"胖人"吗?',
-    subtitle: '元宵吃汤圆,有什么禁忌吗?',
-    readCount: '8908',
-    date: '2020-03-03',
-    image: '/static/logo.png'
+    title: '儿童感冒用药指南',
+    subtitle: '家长必看的儿童用药知识',
+    readCount: '8.5千',
+    date: '2023-10-10',
+    image: 'https://example.com/article2.jpg'
   }
 ])
-
-// 切换分类
-const switchTab = (tab: string) => {
-  activeTab.value = tab
-}
-
-// 立即咨询
-const handleConsult = () => {
-  uni.navigateTo({
-    url: '/pages/online-consult/index'
-  })
-}
-
-// 预约挂号
-const handleAppointment = () => {
-  uni.showToast({
-    title: '预约挂号',
-    icon: 'none'
-  })
-}
-
-// 在线问诊
-const handleOnlineConsult = () => {
-  uni.navigateTo({
-    url: '/pages/online-consult/index'
-  })
-}
-
-// 选择医院
-const selectHospital = (hospitalId: number) => {
-  uni.showToast({
-    title: '选择医院',
-    icon: 'none'
-  })
-  console.log('选择医院ID:', hospitalId)
-}
-
-// 选择专科
-const selectSpecialty = (specialtyId: number) => {
-  uni.showToast({
-    title: '选择专科',
-    icon: 'none'
-  })
-  console.log('选择专科ID:', specialtyId)
-}
-
-// 查看更多专科
-const viewMoreSpecialties = () => {
-  uni.showToast({
-    title: '查看更多',
-    icon: 'none'
-  })
-}
-
-// 切换医生分类
-const switchDoctorTab = (tab: string) => {
-  activeDoctorTab.value = tab
-}
-
-// 选择医生
-const selectDoctor = (doctorId: number) => {
-  console.log('选择医生ID:', doctorId)
-}
-
-// 医生预约
-const handleDoctorAppointment = (doctorId: number) => {
-  uni.showToast({
-    title: '预约医生',
-    icon: 'none'
-  })
-  console.log('预约医生ID:', doctorId)
-}
-
-// 预约挂号
-const handleAppointmentRegistration = (doctorId: number) => {
-  uni.showToast({
-    title: '预约挂号',
-    icon: 'none'
-  })
-  console.log('预约挂号医生ID:', doctorId)
-}
-
-// 在线咨询
-const handleOnlineConsultation = (doctorId: number) => {
-  uni.showToast({
-    title: '在线咨询',
-    icon: 'none'
-  })
-  console.log('在线咨询医生ID:', doctorId)
-}
-
-// 查看更多医说
-const viewMoreMedicalTalk = () => {
-  uni.showToast({
-    title: '查看更多医说',
-    icon: 'none'
-  })
-}
-
-// 选择文章
-const selectArticle = (articleId: number) => {
-  uni.showToast({
-    title: '查看文章',
-    icon: 'none'
-  })
-  console.log('查看文章ID:', articleId)
-}
 
 // 切换城市
 const switchCity = () => {
   try {
     uni.navigateTo({
-      url: `/pages/city/index?city=${encodeURIComponent(currentCity.value)}`,
+      url: '/pages/city/index?city=' + encodeURIComponent(currentCity.value),
       fail: (err) => {
         console.error('页面跳转失败:', err)
         uni.showToast({
@@ -526,11 +411,82 @@ const switchCity = () => {
   }
 }
 
-// 更新城市（供城市选择页面调用）
-const updateCity = (cityName: string) => {
-  currentCity.value = cityName
-  // 保存到本地存储
-  uni.setStorageSync('currentCity', cityName)
+// 搜索处理
+const handleSearch = () => {
+  uni.showToast({
+    title: '搜索功能开发中',
+    icon: 'none'
+  })
+}
+
+// 服务点击处理
+const handleServiceClick = (serviceType: string) => {
+  uni.showToast({
+    title: `${serviceType}功能开发中`,
+    icon: 'none'
+  })
+}
+
+// 咨询处理
+const handleConsult = () => {
+  uni.showToast({
+    title: '咨询功能开发中',
+    icon: 'none'
+  })
+}
+
+// 跳转到医院详情页
+const navigateToHospitalDetail = (hospital: Hospital) => {
+  try {
+    uni.navigateTo({
+      url: `/pages/hospital-detail/index?name=${encodeURIComponent(hospital.name)}&distance=${encodeURIComponent(hospital.distance)}`,
+      fail: (err) => {
+        console.error('页面跳转失败:', err)
+        uni.showToast({
+          title: '页面跳转失败，请重新运行项目',
+          icon: 'none',
+          duration: 2000
+        })
+      }
+    })
+  } catch (error) {
+    console.error('跳转异常:', error)
+    uni.showToast({
+      title: '页面跳转异常',
+      icon: 'none'
+    })
+  }
+}
+
+// 跳转到专科详情页
+const navigateToSpecialtyDetail = (specialty: Specialty) => {
+  try {
+    uni.navigateTo({
+      url: `/pages/specialty-hospital/index?specialty=${encodeURIComponent(specialty.name)}`,
+      fail: (err) => {
+        console.error('页面跳转失败:', err)
+        uni.showToast({
+          title: '页面跳转失败，请重新运行项目',
+          icon: 'none',
+          duration: 2000
+        })
+      }
+    })
+  } catch (error) {
+    console.error('跳转异常:', error)
+    uni.showToast({
+      title: '页面跳转异常',
+      icon: 'none'
+    })
+  }
+}
+
+// 预约处理
+const handleAppointment = (doctor: Doctor) => {
+  uni.showToast({
+    title: '预约功能开发中',
+    icon: 'none'
+  })
 }
 
 // 读取城市信息
@@ -541,31 +497,10 @@ const loadCity = () => {
   }
 }
 
-// 页面加载时检查登录状态
-onMounted(async () => {
-  // 检查是否已登录
-  if (!isAuthenticated()) {
-    // 未登录，跳转到登录页
-    uni.reLaunch({
-      url: '/pages/login/login'
-    })
-    return
-  }
-
-  // 验证token是否有效
-  const isValid = await validateToken()
-  if (!isValid) {
-    // Token无效，跳转到登录页
-    uni.reLaunch({
-      url: '/pages/login/login'
-    })
-    return
-  }
-
-  // 已登录且token有效，继续加载页面数据
+// 页面加载时读取保存的城市和获取医院数据
+onMounted(() => {
   loadCity()
 })
-
 // 使用事件总线监听城市变化（实时更新）
 // @ts-ignore
 if (typeof uni !== 'undefined' && uni.$on) {
@@ -576,95 +511,152 @@ if (typeof uni !== 'undefined' && uni.$on) {
   })
 }
 
+// 更新城市
+const updateCity = (cityName: string) => {
+  currentCity.value = cityName
+  uni.setStorageSync('currentCity', cityName)
+}
+
 // 页面显示时自动刷新城市（从城市选择页返回时会触发）
 // uni-app 会自动识别 onShow 生命周期钩子
 // @ts-ignore
-async function onShow() {
+function onShow() {
   loadCity()
-  // 检查登录状态，如果未登录则跳转到登录页
-  if (!isAuthenticated()) {
-    uni.reLaunch({
-      url: '/pages/login/login'
-    })
-    return
-  }
-
-  // 验证token是否有效
-  const isValid = await validateToken()
-  if (!isValid) {
-    // Token无效，跳转到登录页
-    uni.reLaunch({
-      url: '/pages/login/login'
-    })
-    return
-  }
 }
+
+// 页面加载时读取保存的城市
+onMounted(() => {
+  loadCity()
+})
 </script>
 
-<style lang="scss">
-	.container {
-  background-color: var(--bg-color, #ffffff);
+<style>
+/* 基础容器样式 */
+.container {
+  background-color: var(--bg-color, #f5f5f5);
   min-height: 100vh;
-  padding-bottom: 40rpx;
-  transition: background-color 0.3s ease;
 }
 
-// 顶部状态栏和头部
+/* 顶部状态栏和头部 */
 .top-header {
   background: var(--card-bg, #fff);
+  box-shadow: 0 2rpx 10rpx var(--shadow-color, rgba(0, 0, 0, 0.05));
+  padding-top: var(--status-bar-height, 44px);
   transition: background-color 0.3s ease;
-  
-  .header {
-    display: flex;
-    align-items: center;
-    padding: 20rpx 30rpx;
-    padding-left: 30rpx;
-    padding-right: 30rpx;
-    box-sizing: border-box;
-    gap: 20rpx;
-    
-    .location {
-      display: flex;
-      align-items: center;
-      gap: 8rpx;
-      white-space: nowrap;
-      
-      .location-text {
-        font-size: 28rpx;
-        color: var(--text-color, #333);
-        transition: color 0.3s ease;
-      }
-    }
-    
-    .search-box {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      background: var(--bg-color, #f5f5f5);
-      border-radius: 50rpx;
-      padding: 16rpx 24rpx;
-      gap: 12rpx;
-      transition: background-color 0.3s ease;
-      
-      .search-input {
-        flex: 1;
-        font-size: 26rpx;
-        color: var(--text-color, #333);
-        transition: color 0.3s ease;
-      }
-      
-      .placeholder {
-        color: var(--text-color-tertiary, #999);
-      }
-    }
-    
-    .chat-icon {
-      padding: 8rpx;
-    }
-  }
 }
 
-// 橙色促销横幅
+.top-header .header {
+  display: flex;
+  align-items: center;
+  padding: 20rpx 30rpx;
+  box-sizing: border-box;
+  gap: 20rpx;
+}
+
+.top-header .header .location {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  white-space: nowrap;
+}
+
+.top-header .header .location .location-text {
+  font-size: 28rpx;
+  color: var(--text-color, #333);
+  transition: color 0.3s ease;
+}
+
+.top-header .header .search-box {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  background: var(--bg-color, #f5f5f5);
+  border-radius: 50rpx;
+  padding: 16rpx 24rpx;
+  gap: 12rpx;
+  transition: background-color 0.3s ease;
+}
+
+.top-header .header .search-box .search-input {
+  flex: 1;
+  font-size: 26rpx;
+  color: var(--text-color, #333);
+  transition: color 0.3s ease;
+}
+
+.top-header .header .search-box .placeholder {
+  color: var(--text-color-tertiary, #999);
+}
+
+.top-header .header .chat-icon {
+  padding: 8rpx;
+}
+
+.status-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 30rpx;
+  height: 44rpx;
+  font-size: 20rpx;
+  color: var(--text-color, #333);
+}
+
+.time {
+  font-size: 22rpx;
+}
+
+.status-icons {
+  display: flex;
+  gap: 8rpx;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20rpx 30rpx;
+  gap: 20rpx;
+}
+
+.location {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  white-space: nowrap;
+}
+
+.location-text {
+  font-size: 28rpx;
+  color: var(--text-color, #333);
+  font-weight: bold;
+}
+
+.search-box {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  background: var(--bg-color, #f5f5f5);
+  border-radius: 50rpx;
+  padding: 16rpx 24rpx;
+  gap: 12rpx;
+}
+
+.search-input {
+  flex: 1;
+  font-size: 26rpx;
+  color: var(--text-color, #333);
+}
+
+.placeholder {
+  color: var(--text-color-tertiary, #999);
+}
+
+.chat-icon {
+  padding: 8rpx;
+}
+
+/* 橙色促销横幅 */
 .promo-banner {
   background: linear-gradient(135deg, #FF8C42, #FFA366);
   margin: 20rpx 30rpx;
@@ -675,586 +667,514 @@ async function onShow() {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  
-  .banner-content {
-    flex: 1;
-    z-index: 2;
-    
-    .banner-title {
-      font-size: 48rpx;
-      font-weight: bold;
-      color: #fff;
-      margin-bottom: 16rpx;
-    }
-    
-    .banner-subtitle {
-      font-size: 28rpx;
-      color: #fff;
-      margin-bottom: 8rpx;
-      opacity: 0.95;
-    }
-    
-    .banner-desc {
-      font-size: 24rpx;
-      color: #fff;
-      margin-bottom: 30rpx;
-      opacity: 0.9;
-    }
-    
-    .consult-btn {
-      background: rgba(255, 255, 255, 0.3);
-      color: #fff;
-      border: 2rpx solid #fff;
-      border-radius: 50rpx;
-      padding: 12rpx 40rpx;
-      font-size: 28rpx;
-      font-weight: bold;
-      width: auto;
-      line-height: 1.5;
-    }
-  }
-  
-  .banner-image {
-    width: 200rpx;
-    height: 200rpx;
-    position: relative;
-    z-index: 1;
-    
-    .doctor-placeholder {
-      font-size: 120rpx;
-      opacity: 0.3;
-    }
-  }
 }
 
-// 服务卡片
+.banner-content {
+  flex: 1;
+  z-index: 2;
+}
+
+.banner-text {
+  margin-bottom: 20rpx;
+}
+
+.banner-title {
+  font-size: 48rpx;
+  font-weight: bold;
+  color: #fff;
+  margin-bottom: 16rpx;
+}
+
+.banner-subtitle {
+  font-size: 28rpx;
+  color: #fff;
+  margin-bottom: 8rpx;
+  opacity: 0.95;
+}
+
+.banner-desc {
+  font-size: 24rpx;
+  color: #fff;
+  margin-bottom: 30rpx;
+  opacity: 0.9;
+}
+
+.consult-btn {
+  background: rgba(255, 255, 255, 0.3);
+  color: #fff;
+  border: 2rpx solid #fff;
+  border-radius: 50rpx;
+  padding: 12rpx 40rpx;
+  font-size: 28rpx;
+  font-weight: bold;
+  width: auto;
+  line-height: 1.5;
+}
+
+.banner-image {
+  width: 200rpx;
+  height: 200rpx;
+  position: relative;
+  z-index: 1;
+}
+
+.doctor-placeholder {
+  font-size: 120rpx;
+  opacity: 0.3;
+}
+
+/* 服务卡片 */
 .service-cards {
   display: flex;
   gap: 20rpx;
   padding: 0 30rpx;
-  padding-left: 30rpx;
-  padding-right: 30rpx;
   box-sizing: border-box;
-  padding-left: 30rpx;
-  padding-right: 30rpx;
   margin-bottom: 40rpx;
-  box-sizing: border-box;
-  
-  .service-card {
-    flex: 1;
-    background: var(--card-bg, #fff);
-    border-radius: 20rpx;
-    padding: 30rpx;
-    position: relative;
-    overflow: hidden;
-    box-shadow: 0 2rpx 12rpx var(--shadow-color, rgba(0, 0, 0, 0.08));
-    transition: background-color 0.3s ease, box-shadow 0.3s ease;
-    
-    .card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 12rpx;
-      
-      .card-title {
-        font-size: 32rpx;
-        font-weight: bold;
-        color: var(--text-color, #333);
-        transition: color 0.3s ease;
-      }
-    }
-    
-    .card-subtitle {
-      font-size: 24rpx;
-      color: var(--text-color-secondary, #666);
-      margin-bottom: 16rpx;
-      transition: color 0.3s ease;
-    }
-    
-    .card-tag {
-      display: inline-flex;
-      align-items: center;
-      padding: 6rpx 16rpx;
-      border-radius: 20rpx;
-      font-size: 20rpx;
-      color: #fff;
-      
-      &.orange {
-        background: #FF8C42;
-      }
-      
-      &.blue {
-        background: #4A90E2;
-        gap: 4rpx;
-        
-        .lightning {
-          font-size: 20rpx;
-        }
-      }
-    }
-    
-    .card-bg-icon {
-      position: absolute;
-      right: 20rpx;
-      bottom: 20rpx;
-      font-size: 80rpx;
-      opacity: 0.1;
-    }
-  }
 }
 
-// 热门医院
+.service-card {
+  flex: 1;
+  background: var(--card-bg, #fff);
+  border-radius: 20rpx;
+  padding: 30rpx;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 2rpx 12rpx var(--shadow-color, rgba(0, 0, 0, 0.08));
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12rpx;
+}
+
+.card-title {
+  font-size: 32rpx;
+  font-weight: bold;
+  color: var(--text-color, #333);
+}
+
+.card-subtitle {
+  font-size: 24rpx;
+  color: var(--text-color-secondary, #666);
+  margin-bottom: 16rpx;
+}
+
+.card-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 6rpx 16rpx;
+  border-radius: 20rpx;
+  font-size: 20rpx;
+  color: #fff;
+}
+
+.card-tag.orange {
+  background: #FF8C42;
+}
+
+.card-tag.blue {
+  background: #4A90E2;
+  gap: 4rpx;
+}
+
+.card-bg-icon {
+  position: absolute;
+  right: 20rpx;
+  bottom: 20rpx;
+  font-size: 80rpx;
+  opacity: 0.1;
+}
+
+/* 热门医院 */
 .hospital-section {
   margin-bottom: 40rpx;
-  
-  .section-header {
-    padding: 0 30rpx 20rpx;
-    padding-left: 30rpx;
-    padding-right: 30rpx;
-    box-sizing: border-box;
-    
-    .section-title {
-      font-size: 36rpx;
-      font-weight: bold;
-      color: var(--text-color, #333);
-      margin-bottom: 20rpx;
-      display: block;
-      transition: color 0.3s ease;
-    }
-    
-    .category-tabs {
-      white-space: nowrap;
-      /* 隐藏滚动条 */
-      ::-webkit-scrollbar {
-        display: none;
-      }
-      scrollbar-width: none; /* Firefox */
-      -ms-overflow-style: none; /* IE 10+ */
-      
-      .tab-item {
-        display: inline-block;
-        padding: 12rpx 24rpx;
-        margin-right: 16rpx;
-        background: var(--bg-color, #f5f5f5);
-        border-radius: 30rpx;
-        font-size: 26rpx;
-        color: var(--text-color-secondary, #666);
-        transition: background-color 0.3s ease, color 0.3s ease;
-        
-        &.active {
-          background: var(--primary-color, #4A90E2);
-          color: #fff;
-          font-weight: bold;
-        }
-      }
-    }
-  }
-  
-  .hospital-scroll {
-    white-space: nowrap;
-    padding: 0 30rpx;
-  padding-left: 30rpx;
-  padding-right: 30rpx;
-  box-sizing: border-box;
-    /* 隐藏滚动条 */
-    ::-webkit-scrollbar {
-      display: none;
-    }
-    scrollbar-width: none; /* Firefox */
-    -ms-overflow-style: none; /* IE 10+ */
-    
-    .hospital-card {
-      display: inline-block;
-      width: 280rpx;
-      margin-right: 20rpx;
-      background: var(--card-bg, #fff);
-      border-radius: 16rpx;
-      overflow: hidden;
-      box-shadow: 0 2rpx 8rpx var(--shadow-color, rgba(0, 0, 0, 0.08));
-      transition: background-color 0.3s ease, box-shadow 0.3s ease;
-      
-      .hospital-image {
-        position: relative;
-        width: 100%;
-        height: 200rpx;
-        background: #f0f0f0;
-        
-        .hospital-img {
-          width: 100%;
-          height: 100%;
-        }
-        
-        .hospital-badge {
-          position: absolute;
-          top: 12rpx;
-          left: 12rpx;
-          background: rgba(255, 140, 66, 0.9);
-          color: #fff;
-          font-size: 20rpx;
-          padding: 4rpx 12rpx;
-          border-radius: 8rpx;
-        }
-        
-        .hospital-distance {
-          position: absolute;
-          top: 12rpx;
-          right: 12rpx;
-          background: rgba(0, 0, 0, 0.5);
-          color: #fff;
-          font-size: 20rpx;
-          padding: 4rpx 12rpx;
-          border-radius: 8rpx;
-        }
-      }
-      
-      .hospital-info {
-        padding: 20rpx;
-        
-        .hospital-name {
-          display: block;
-          font-size: 28rpx;
-          font-weight: bold;
-          color: var(--text-color, #333);
-          margin-bottom: 8rpx;
-          transition: color 0.3s ease;
-        }
-        
-        .hospital-appointments {
-          display: block;
-          font-size: 24rpx;
-          color: var(--text-color-tertiary, #999);
-          transition: color 0.3s ease;
-        }
-      }
-    }
-  }
 }
 
-// 专科专病
+.section-header {
+  padding: 0 30rpx 20rpx;
+  box-sizing: border-box;
+}
+
+.section-title {
+  font-size: 36rpx;
+  font-weight: bold;
+  color: var(--text-color, #333);
+  margin-bottom: 20rpx;
+  display: block;
+}
+
+.category-tabs {
+  white-space: nowrap;
+}
+
+.category-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab-item {
+  display: inline-block;
+  padding: 12rpx 24rpx;
+  margin-right: 16rpx;
+  background: var(--bg-color, #f5f5f5);
+  border-radius: 30rpx;
+  font-size: 26rpx;
+  color: var(--text-color-secondary, #666);
+}
+
+.tab-item.active {
+  background: var(--primary-color, #4A90E2);
+  color: #fff;
+  font-weight: bold;
+}
+
+.hospital-scroll {
+  white-space: nowrap;
+  padding: 0 30rpx;
+  box-sizing: border-box;
+}
+
+.hospital-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.hospital-card {
+  display: inline-block;
+  width: 280rpx;
+  margin-right: 20rpx;
+  background: var(--card-bg, #fff);
+  border-radius: 16rpx;
+  overflow: hidden;
+  box-shadow: 0 2rpx 8rpx var(--shadow-color, rgba(0, 0, 0, 0.08));
+}
+
+.hospital-image {
+  position: relative;
+  width: 100%;
+  height: 200rpx;
+  background: #f0f0f0;
+}
+
+.hospital-img {
+  width: 100%;
+  height: 100%;
+}
+
+.hospital-badge {
+  position: absolute;
+  top: 12rpx;
+  left: 12rpx;
+  background: rgba(255, 140, 66, 0.9);
+  color: #fff;
+  font-size: 20rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 8rpx;
+}
+
+.hospital-distance {
+  position: absolute;
+  top: 12rpx;
+  right: 12rpx;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  font-size: 20rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 8rpx;
+}
+
+.hospital-info {
+  padding: 20rpx;
+}
+
+.hospital-name {
+  display: block;
+  font-size: 28rpx;
+  font-weight: bold;
+  color: var(--text-color, #333);
+  margin-bottom: 8rpx;
+}
+
+.hospital-appointments {
+  display: block;
+  font-size: 24rpx;
+  color: var(--text-color-tertiary, #999);
+}
+
+/* 专科专病 */
 .specialty-section {
   padding: 0 30rpx 40rpx;
-  
-  .section-header-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 24rpx;
-    
-    .section-title {
-      font-size: 36rpx;
-      font-weight: bold;
-      color: #333;
-    }
-    
-    .view-more {
-      font-size: 26rpx;
-      color: #999;
-    }
-  }
-  
-  .specialty-grid {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 24rpx;
-    
-    .specialty-item {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 12rpx;
-      
-      .specialty-icon {
-        font-size: 48rpx;
-        width: 80rpx;
-        height: 80rpx;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: var(--bg-color, #f8f9fa);
-        border-radius: 16rpx;
-        transition: background-color 0.3s ease;
-      }
-      
-      .specialty-name {
-        font-size: 24rpx;
-        color: var(--text-color, #333);
-        text-align: center;
-        transition: color 0.3s ease;
-      }
-    }
-  }
 }
 
-// 严选专家
+.section-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24rpx;
+}
+
+.view-more {
+  font-size: 26rpx;
+  color: var(--text-color-tertiary, #999);
+}
+
+.specialty-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 24rpx;
+}
+
+.specialty-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.specialty-icon {
+  font-size: 48rpx;
+  width: 80rpx;
+  height: 80rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-color, #f8f9fa);
+  border-radius: 16rpx;
+}
+
+.specialty-name {
+  font-size: 24rpx;
+  color: var(--text-color, #333);
+  text-align: center;
+}
+
+/* 严选专家 */
 .doctor-section {
   background-color: var(--bg-color, #f5f5f5);
   padding: 30rpx 0 40rpx;
-  transition: background-color 0.3s ease;
-  
-  .doctor-tabs {
-    padding: 0 30rpx 20rpx;
-    padding-left: 30rpx;
-    padding-right: 30rpx;
-    box-sizing: border-box;
-    
-    .tabs-scroll {
-      white-space: nowrap;
-      /* 隐藏滚动条 */
-      ::-webkit-scrollbar {
-        display: none;
-      }
-      scrollbar-width: none; /* Firefox */
-      -ms-overflow-style: none; /* IE 10+ */
-      
-      .doctor-tab-item {
-        display: inline-block;
-        padding: 12rpx 24rpx;
-        margin-right: 16rpx;
-        background: var(--card-bg, #fff);
-        border-radius: 30rpx;
-        font-size: 26rpx;
-        color: var(--text-color-secondary, #666);
-        white-space: nowrap;
-        transition: background-color 0.3s ease, color 0.3s ease;
-        
-        &.active {
-          background: var(--primary-color, #4a90e2);
-          color: #fff;
-          font-weight: bold;
-        }
-      }
-    }
-  }
-  
-  .doctor-list {
-    padding: 0 30rpx;
-  padding-left: 30rpx;
-  padding-right: 30rpx;
-  box-sizing: border-box;
-    
-    .doctor-card {
-      background: var(--card-bg, #fff);
-      border-radius: 16rpx;
-      padding: 30rpx;
-      margin-bottom: 20rpx;
-      position: relative;
-      display: flex;
-      transition: background-color 0.3s ease;
-      
-      .doctor-avatar {
-        width: 120rpx;
-        height: 120rpx;
-        border-radius: 50%;
-        overflow: hidden;
-        margin-right: 24rpx;
-        flex-shrink: 0;
-        background: #f0f0f0;
-        
-        .avatar-img {
-          width: 100%;
-          height: 100%;
-        }
-      }
-      
-      .appointment-btn {
-        position: absolute;
-        top: 30rpx;
-        right: 30rpx;
-        background: #4a90e2;
-        color: #fff;
-        border: none;
-        border-radius: 30rpx;
-        padding: 8rpx 24rpx;
-        font-size: 24rpx;
-        line-height: 1.5;
-        width: auto;
-        height: auto;
-        
-        &::after {
-          border: none;
-        }
-      }
-      
-      .doctor-info {
-        flex: 1;
-        min-width: 0;
-        
-        .doctor-name-row {
-          display: flex;
-          align-items: baseline;
-          margin-bottom: 8rpx;
-          
-          .doctor-name {
-            font-size: 32rpx;
-            font-weight: bold;
-            color: var(--text-color, #333);
-            margin-right: 12rpx;
-            transition: color 0.3s ease;
-          }
-          
-          .doctor-title {
-            font-size: 24rpx;
-            color: var(--text-color-secondary, #666);
-            transition: color 0.3s ease;
-          }
-        }
-        
-        .doctor-hospital {
-          font-size: 26rpx;
-          color: var(--text-color, #333);
-          margin-bottom: 4rpx;
-          transition: color 0.3s ease;
-        }
-        
-        .doctor-department {
-          font-size: 24rpx;
-          color: var(--text-color-secondary, #666);
-          margin-bottom: 12rpx;
-          transition: color 0.3s ease;
-        }
-        
-        .doctor-specialties {
-          font-size: 24rpx;
-          color: var(--text-color-secondary, #666);
-          margin-bottom: 16rpx;
-          line-height: 1.5;
-          transition: color 0.3s ease;
-          
-          .specialties-label {
-            color: var(--text-color-secondary, #666);
-            transition: color 0.3s ease;
-          }
-          
-          .specialties-text {
-            color: var(--text-color, #333);
-            transition: color 0.3s ease;
-          }
-        }
-        
-        .doctor-actions {
-          display: flex;
-          gap: 24rpx;
-          
-          .action-item {
-            display: flex;
-            align-items: center;
-            gap: 6rpx;
-            
-            .action-text {
-              font-size: 24rpx;
-              color: var(--primary-color, #4a90e2);
-              transition: color 0.3s ease;
-            }
-          }
-        }
-      }
-    }
-  }
 }
 
-// 医说
+.doctor-tabs {
+  padding: 0 30rpx 20rpx;
+  box-sizing: border-box;
+}
+
+.tabs-scroll {
+  white-space: nowrap;
+}
+
+.tabs-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.doctor-tab-item {
+  display: inline-block;
+  padding: 12rpx 24rpx;
+  margin-right: 16rpx;
+  background: var(--card-bg, #fff);
+  border-radius: 30rpx;
+  font-size: 26rpx;
+  color: var(--text-color-secondary, #666);
+  white-space: nowrap;
+}
+
+.doctor-tab-item.active {
+  background: var(--primary-color, #4a90e2);
+  color: #fff;
+  font-weight: bold;
+}
+
+.doctor-list {
+  padding: 0 30rpx;
+  box-sizing: border-box;
+}
+
+.doctor-card {
+  background: var(--card-bg, #fff);
+  border-radius: 16rpx;
+  padding: 30rpx;
+  margin-bottom: 20rpx;
+  position: relative;
+  display: flex;
+}
+
+.doctor-avatar {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 50%;
+  overflow: hidden;
+  margin-right: 24rpx;
+  flex-shrink: 0;
+  background: #f0f0f0;
+}
+
+.avatar-img {
+  width: 100%;
+  height: 100%;
+}
+
+.appointment-btn {
+  position: absolute;
+  top: 30rpx;
+  right: 30rpx;
+  background: #4a90e2;
+  color: #fff;
+  border: none;
+  border-radius: 30rpx;
+  padding: 8rpx 24rpx;
+  font-size: 24rpx;
+  line-height: 1.5;
+  width: auto;
+  height: auto;
+}
+
+.appointment-btn::after {
+  border: none;
+}
+
+.doctor-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.doctor-name-row {
+  display: flex;
+  align-items: baseline;
+  margin-bottom: 8rpx;
+}
+
+.doctor-name {
+  font-size: 32rpx;
+  font-weight: bold;
+  color: var(--text-color, #333);
+  margin-right: 12rpx;
+}
+
+.doctor-title {
+  font-size: 24rpx;
+  color: var(--text-color-secondary, #666);
+}
+
+.doctor-hospital {
+  font-size: 26rpx;
+  color: var(--text-color, #333);
+  margin-bottom: 4rpx;
+}
+
+.doctor-department {
+  font-size: 24rpx;
+  color: var(--text-color-secondary, #666);
+  margin-bottom: 12rpx;
+}
+
+.doctor-specialties {
+  font-size: 24rpx;
+  color: var(--text-color-secondary, #666);
+  margin-bottom: 16rpx;
+  line-height: 1.5;
+}
+
+.specialties-label {
+  color: var(--text-color-secondary, #666);
+}
+
+.specialties-text {
+  color: var(--text-color, #333);
+}
+
+.doctor-actions {
+  display: flex;
+  gap: 24rpx;
+}
+
+.action-item {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+}
+
+.action-text {
+  font-size: 24rpx;
+  color: var(--primary-color, #4a90e2);
+}
+
+/* 医说 */
 .medical-talk-section {
   padding: 40rpx 30rpx;
   background-color: var(--card-bg, #fff);
-  transition: background-color 0.3s ease;
-  
-  .section-header-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 24rpx;
-    
-    .section-title {
-      font-size: 36rpx;
-      font-weight: bold;
-      color: var(--text-color, #333);
-      transition: color 0.3s ease;
-    }
-    
-    .view-more {
-      font-size: 26rpx;
-      color: var(--text-color-tertiary, #999);
-      transition: color 0.3s ease;
-    }
-  }
-  
-  .article-list {
-    .article-card {
-      background: var(--card-bg, #fff);
-      border-radius: 16rpx;
-      padding: 30rpx;
-      margin-bottom: 20rpx;
-      display: flex;
-      box-shadow: 0 2rpx 8rpx var(--shadow-color, rgba(0, 0, 0, 0.05));
-      transition: background-color 0.3s ease, box-shadow 0.3s ease;
-      
-      .article-content {
-        flex: 1;
-        min-width: 0;
-        margin-right: 20rpx;
-        
-        .article-title {
-          font-size: 30rpx;
-          font-weight: bold;
-          color: var(--text-color, #333);
-          line-height: 1.5;
-          margin-bottom: 12rpx;
-          display: -webkit-box;
-          -webkit-box-orient: vertical;
-          -webkit-line-clamp: 2;
-          transition: color 0.3s ease;
-          line-clamp: 2;
-          overflow: hidden;
-        }
-        
-        .article-subtitle {
-          font-size: 24rpx;
-          color: var(--text-color-tertiary, #999);
-          line-height: 1.5;
-          margin-bottom: 16rpx;
-          display: -webkit-box;
-          -webkit-box-orient: vertical;
-          -webkit-line-clamp: 1;
-          line-clamp: 1;
-          overflow: hidden;
-          transition: color 0.3s ease;
-        }
-        
-        .article-meta {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          
-          .read-count {
-            font-size: 22rpx;
-            color: var(--text-color-tertiary, #999);
-            transition: color 0.3s ease;
-          }
-          
-          .article-date {
-            font-size: 22rpx;
-            color: var(--text-color-tertiary, #999);
-            transition: color 0.3s ease;
-          }
-        }
-      }
-      
-      .article-image {
-        width: 160rpx;
-        height: 160rpx;
-        border-radius: 12rpx;
-        overflow: hidden;
-        flex-shrink: 0;
-        background: #f0f0f0;
-        
-        .article-img {
-          width: 100%;
-          height: 100%;
-        }
-      }
-    }
-  }
 }
 
-</style>
+.article-list {
+  margin-bottom: 20rpx;
+}
 
+.article-card {
+  background: var(--card-bg, #fff);
+  border-radius: 16rpx;
+  padding: 30rpx;
+  margin-bottom: 20rpx;
+  display: flex;
+  box-shadow: 0 2rpx 8rpx var(--shadow-color, rgba(0, 0, 0, 0.05));
+}
+
+.article-content {
+  flex: 1;
+  min-width: 0;
+  margin-right: 20rpx;
+}
+
+.article-title {
+  font-size: 30rpx;
+  font-weight: bold;
+  color: var(--text-color, #333);
+  line-height: 1.5;
+  margin-bottom: 12rpx;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.article-subtitle {
+  font-size: 24rpx;
+  color: var(--text-color-tertiary, #999);
+  line-height: 1.5;
+  margin-bottom: 16rpx;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  overflow: hidden;
+}
+
+.article-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.read-count {
+  font-size: 22rpx;
+  color: var(--text-color-tertiary, #999);
+}
+
+.article-date {
+  font-size: 22rpx;
+  color: var(--text-color-tertiary, #999);
+}
+
+.article-image {
+  width: 160rpx;
+  height: 160rpx;
+  border-radius: 12rpx;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #f0f0f0;
+}
+
+.article-img {
+  width: 100%;
+  height: 100%;
+}
+</style>

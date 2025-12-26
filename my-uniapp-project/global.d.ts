@@ -1,23 +1,35 @@
 /// <reference types="@dcloudio/types" />
 
+// Vue 模块声明
 declare module 'vue' {
-  import type { ComponentPublicInstance, ComputedRef, Ref as VueRef, UnwrapRef } from '@vue/runtime-dom'
-  
-  export * from '@vue/runtime-dom'
-  export { default } from '@vue/runtime-dom'
-  
-  // 确保 ref 等 API 可用
-  export function ref<T>(value: T): VueRef<UnwrapRef<T>>
-  export function computed<T>(getter: () => T): ComputedRef<T>
-  export function reactive<T extends object>(target: T): UnwrapRef<T>
-  export function watch<T>(source: () => T, callback: (newVal: T, oldVal: T) => void): () => void
-  export function watchEffect(effect: () => void): () => void
+  export function ref<T>(value: T): any
   export function onMounted(hook: () => void): void
+  export function computed<T>(getter: () => T): any
+  export function watch<T>(source: any, callback: (newVal: T, oldVal: T) => void): void
   export function onUnmounted(hook: () => void): void
   export function onUpdated(hook: () => void): void
   export function onBeforeMount(hook: () => void): void
   export function onBeforeUnmount(hook: () => void): void
   export function onBeforeUpdate(hook: () => void): void
+  export function reactive<T>(target: T): T
+  export function defineComponent(options: any): any
+  export type DefineComponent = any
+}
+
+declare module '*.vue' {
+  const component: any
+  export default component
+}
+
+// 全局函数声明
+declare function getCurrentPages(): any[];
+declare function getApp(): any;
+
+// 高德地图AMap类型声明
+declare const AMap: any;
+
+declare interface Window {
+  AMap: any;
 }
 
 // uni-app 全局 API 类型声明
@@ -37,7 +49,7 @@ declare namespace uni {
   function showModal(options: any): void
   function showLoading(options: any): void
   function hideLoading(): void
-  function request(options: any): void
+  function request(options: any): Promise<any>
   function navigateTo(options: any): void
   function redirectTo(options: any): void
   function switchTab(options: any): void
@@ -239,5 +251,4 @@ declare namespace uni {
 }
 
 // 全局声明
-declare const uni: typeof uni
-
+declare const uni: typeof uni;
