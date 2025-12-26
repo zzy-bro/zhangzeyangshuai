@@ -9,7 +9,10 @@ const path = require('path');
 require('./models/User');
 require('./models/IdCardVerify');
 
+const authRoutes = require('./routes/auth');
+const { authenticate } = require('./middleware/auth');
 const idcardRoutes = require('./routes/idcard');
+const payRoutes = require('./routes/pay');
 
 // 创建Express应用
 const app = express();
@@ -65,8 +68,8 @@ const TestSchema = new mongoose.Schema({
 });
 const TestModel = mongoose.model('Test', TestSchema);
 
-// 测试路由 - 创建测试数据
-app.get('/test', async (req, res) => {
+// 测试路由 - 创建测试数据（需要认证）
+app.get('/test', authenticate, async (req, res) => {
   if (!dbConnected) {
     return res.status(503).json({
       success: false,
@@ -94,8 +97,8 @@ app.get('/test', async (req, res) => {
   }
 });
 
-// 获取所有测试数据
-app.get('/data', async (req, res) => {
+// 获取所有测试数据（需要认证）
+app.get('/data', authenticate, async (req, res) => {
   if (!dbConnected) {
     return res.status(503).json({
       success: false,
@@ -118,8 +121,8 @@ app.get('/data', async (req, res) => {
   }
 });
 
-// 新增POST路由 - 创建自定义数据
-app.post('/data', async (req, res) => {
+// 新增POST路由 - 创建自定义数据（需要认证）
+app.post('/data', authenticate, async (req, res) => {
   if (!dbConnected) {
     return res.status(503).json({
       success: false,
@@ -169,11 +172,15 @@ app.get('/health', (req, res) => {
   });
 });
 
-// 身份证实名认证
+// 认证路由（公开）
+app.use('/api/auth', authRoutes);
+// 身份证实名认证（需要登录）
 app.use('/api/idcard', idcardRoutes);
+// 支付相关路由（需要认证）
+app.use('/api/pay', payRoutes);
 
-// 删除测试数据路由 - 删除所有测试数据
-app.delete('/data', async (req, res) => {
+// 删除测试数据路由 - 删除所有测试数据（需要认证）
+app.delete('/data', authenticate, async (req, res) => {
   if (!dbConnected) {
     return res.status(503).json({
       success: false,
@@ -368,4 +375,5 @@ app.use((req, res) => {
 app.listen(port, () => {
   console.log(`🚀 服务器运行在 http://localhost:${port}`);
   console.log(`📊 健康检查: http://localhost:${port}/health`);
+  console.log(`🔐 认证接口: http://localhost:${port}/api/auth`);
 });
