@@ -1,0 +1,191 @@
+const express = require('express');
+const router = express.Router();
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
+
+// 导入模型
+const User = mongoose.model('User');
+
+// 注册路由
+router.post('/register', async (req, res) => {
+  try {
+    const { username, email, password, roleId } = req.body;
+    
+    // 验证输入
+    if (!username || !email || !password) {
+      return res.status(400).json({
+        success: false,
+        message: '用户名、邮箱和密码都是必填项'
+      });
+    }
+    
+    // 检查用户是否已存在
+    const existingUser = await User.findOne({ $or: [{ email }, { username }] });
+    if (existingUser) {
+      return res.status(400).json({
+        success: false,
+        message: '用户名或邮箱已被注册'
+      });
+    }
+    
+    // 移除角色相关代码
+    
+    // 创建新用户
+    const newUser = new User({
+      username,
+      email,
+      password,
+      status: 'active'
+    });
+    
+    await newUser.save();
+    
+    // 生成JWT token
+    const token = jwt.sign(
+      { userId: newUser._id },
+      process.env.JWT_SECRET || 'your-secret-key',
+      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
+    );
+    
+    res.status(201).json({
+      success: true,
+      message: '注册成功！',
+      token,
+      user: {
+        id: newUser._id,
+        username: newUser.username,
+        email: newUser.email
+      }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: '注册失败',
+      error: error.message
+    });
+  }
+});
+
+// 登录路由
+router.post('/login', async (req, res) => {
+  try {
+    const { email, password } = req.body;
+    
+    // 验证输入
+    if (!email || !password) {
+      return res.status(400).json({
+        success: false,
+        message: '邮箱和密码都是必填项'
+      });
+    }
+    
+    // 查找用户
+    const user = await User.findOne({ email }).select('+password');
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: '邮箱或密码不正确'
+      });
+    }
+    
+    // 检查用户状态
+    if (user.status !== 'active') {
+      return res.status(401).json({
+        success: false,
+        message: '用户账号已被禁用'
+      });
+    }
+    
+    // 验证密码
+    const isMatch = await user.comparePassword(password);
+    if (!isMatch) {
+      return res.status(401).json({
+        success: false,
+        message: '邮箱或密码不正确'
+      });
+    }
+    
+    // 移除角色相关代码
+    
+    // 更新最后登录时间
+    user.lastLogin = Date.now();
+    await user.save();
+    
+    // 生成JWT token
+    const token = jwt.sign(
+      {
+        userId: user._id
+      },
+      process.env.JWT_SECRET || 'your-secret-key',
+      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
+    );
+    
+    res.json({
+      success: true,
+      message: '登录成功！',
+      token,
+      user: {
+        id: user._id,
+        username: user.username,
+        email: user.email
+      }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: '登录失败',
+      error: error.message
+    });
+  }
+});
+
+// 获取当前用户信息
+router.get('/me', async (req, res) => {
+  try {
+    // 这个路由应该在认证中间件之后使用
+    // 所以我们假设req.user已经被设置
+    if (!req.user) {
+      return res.status(401).json({
+        success: false,
+        message: '未授权访问'
+      });
+    }
+    
+    // 获取用户详情
+    if (!req.user || !req.user.id) {
+      return res.status(401).json({
+        success: false,
+        message: '未授权访问'
+      });
+    }
+    
+    const user = await User.findById(req.user.id);
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: '用户不存在'
+      });
+    }
+    
+    res.json({
+      success: true,
+      user: {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+        status: user.status,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt
+      }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: '获取用户信息失败',
+      error: error.message
+    });
+  }
+});
+
+module.exports = router;
