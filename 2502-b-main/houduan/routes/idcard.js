@@ -1,5 +1,6 @@
 const express = require('express');
 const fetch = require('node-fetch');
+const { optionalAuthenticate } = require('../middleware/auth');
 const IdCardVerify = require('../models/IdCardVerify');
 
 const router = express.Router();
@@ -7,9 +8,9 @@ const router = express.Router();
 /**
  * 身份证实名认证（两要素核验：姓名 + 身份证号）
  * 前置：需在 .env 配置 ALIYUN_IDCARD_APPCODE 与 ALIYUN_IDCARD_ENDPOINT
- * 注意：此接口不需要认证，不记录用户ID
+ * 注意：此接口不需要强制登录，但如果有token会记录用户ID
  */
-router.post('/verify', async (req, res) => {
+router.post('/verify', optionalAuthenticate, async (req, res) => {
   try {
     const { name, idNumber } = req.body || {};
     if (!name || !idNumber) {
@@ -271,21 +272,26 @@ router.post('/verify', async (req, res) => {
       }
     }
 
-    // 保存认证记录到数据库（不记录用户ID，因为已移除认证功能）
-    try {
-      const verifyRecord = new IdCardVerify({
-        name: name,
-        idNumber: idNumber,
-        status: isVerified ? 'verified' : 'failed',
-        verifyResult: data,
-        bizCode: bizCode ? String(bizCode) : undefined,
-        failReason: isVerified ? undefined : failMessage,
-      });
-      await verifyRecord.save();
-      console.log(`✅ 认证记录已保存: ${isVerified ? '通过' : '失败'}`);
-    } catch (dbError) {
-      console.error('❌ 保存认证记录失败:', dbError.message);
-      // 数据库错误不影响接口返回
+    // 保存认证记录到数据库（如果有用户ID则保存，否则跳过）
+    if (req.user && req.user.id) {
+      try {
+        const verifyRecord = new IdCardVerify({
+          userId: req.user.id,
+          name: name,
+          idNumber: idNumber,
+          status: isVerified ? 'verified' : 'failed',
+          verifyResult: data,
+          bizCode: bizCode ? String(bizCode) : undefined,
+          failReason: isVerified ? undefined : failMessage,
+        });
+        await verifyRecord.save();
+        console.log(`✅ 认证记录已保存: ${isVerified ? '通过' : '失败'}`);
+      } catch (dbError) {
+        console.error('❌ 保存认证记录失败:', dbError.message);
+        // 数据库错误不影响接口返回
+      }
+    } else {
+      console.log('ℹ️ 未登录用户，跳过保存认证记录');
     }
 
     if (isVerified) {
