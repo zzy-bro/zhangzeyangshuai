@@ -1,4 +1,8 @@
-// API基础URL配置
+import { useAuthStore } from '@/stores/auth'
+
+// API基础URL配置 - 与uniapp项目使用相同的地址
+// 通过环境变量 VITE_API_BASE_URL 配置，默认: http://localhost:3000/api
+// 如需修改，请同时修改 .env 文件和 uniapp项目的 utils/auth.js、utils/api.js
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api'
 
 interface RequestOptions extends RequestInit {
@@ -11,15 +15,22 @@ interface RequestOptions extends RequestInit {
  * 统一的请求封装
  */
 export async function request<T = any>(options: RequestOptions): Promise<T> {
+  const authStore = useAuthStore()
   const { url, data, showError = true, ...fetchOptions } = options
 
   // 构建完整URL
   const fullUrl = url.startsWith('http') ? url : `${API_BASE_URL}${url}`
 
-  // 设置请求头
+  // 设置请求头（使用可变的对象，便于添加 Authorization）
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(fetchOptions.headers as Record<string, string> | undefined),
+  }
+
+  // 添加token
+  const token = authStore.getToken()
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`
   }
 
   try {
@@ -28,6 +39,31 @@ export async function request<T = any>(options: RequestOptions): Promise<T> {
       headers,
       body: data ? JSON.stringify(data) : fetchOptions.body,
     })
+
+    // 处理401未授权，尝试刷新token
+    if (response.status === 401) {
+      const newToken = await authStore.refreshAccessToken()
+      if (newToken) {
+        // 重试请求
+        headers['Authorization'] = `Bearer ${newToken}`
+        const retryResponse = await fetch(fullUrl, {
+          ...fetchOptions,
+          headers,
+          body: data ? JSON.stringify(data) : fetchOptions.body,
+        })
+        
+        if (!retryResponse.ok) {
+          throw new Error(`Request failed: ${retryResponse.statusText}`)
+        }
+        
+        return await retryResponse.json()
+      } else {
+        // 刷新失败，跳转到登录页
+        authStore.logout()
+        window.location.href = '/login'
+        throw new Error('Token expired, please login again')
+      }
+    }
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({ message: response.statusText }))

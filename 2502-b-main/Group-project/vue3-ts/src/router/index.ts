@@ -1,5 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
 import MainLayout from '../layouts/MainLayout.vue'
+import HomeView from '../views/HomeView.vue'
 import ScheduleView from '../views/ScheduleView.vue'
 import PatientsView from '../views/PatientsView.vue'
 import AppointmentsView from '../views/AppointmentsView.vue'
@@ -8,18 +10,26 @@ import HelpView from '../views/HelpView.vue'
 import AIAnalysisView from '../views/AIAnalysisView.vue'
 import AIAssistantView from '../views/AIAssistantView.vue'
 import HumanBodyView from '../views/HumanBodyView.vue'
+import LoginView from '../views/LoginView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
+      path: '/login',
+      name: 'login',
+      component: LoginView,
+      meta: { requiresAuth: false },
+    },
+    {
       path: '/',
       component: MainLayout,
+      meta: { requiresAuth: true },
       children: [
         {
           path: '',
           name: 'home',
-          component: AIAnalysisView,
+          component: HomeView,
         },
         {
           path: 'schedule',
@@ -64,6 +74,11 @@ const router = createRouter({
       ],
     },
   ],
+})
+
+// 路由守卫（已临时关闭认证拦截，所有路由均可直接访问）
+router.beforeEach((_to, _from, next) => {
+  next()
 })
 
 export default router
