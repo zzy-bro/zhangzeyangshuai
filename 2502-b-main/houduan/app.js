@@ -4,18 +4,21 @@ require('dotenv').config();
 const express = require('express');
 const mongoose = require('mongoose');
 const path = require('path');
+const http = require('http');
 
 // 导入模型以确保它们被注册
 require('./models/User');
 require('./models/IdCardVerify');
 
-const authRoutes = require('./routes/auth');
-const { authenticate } = require('./middleware/auth');
 const idcardRoutes = require('./routes/idcard');
-const payRoutes = require('./routes/pay');
+const chatRoutes = require('./routes/chat');
+// 支付路由暂时注释，如果需要可以取消注释并安装 alipay-sdk
+// const payRoutes = require('./routes/pay');
 
 // 创建Express应用
 const app = express();
+// 创建 HTTP 服务器（用于 Socket.IO）
+const server = http.createServer(app);
 // 从环境变量获取端口，默认使用8001端口以避免冲突
 const port = process.env.PORT || 3000;
 
@@ -69,8 +72,8 @@ const TestSchema = new mongoose.Schema({
 });
 const TestModel = mongoose.model('Test', TestSchema);
 
-// 测试路由 - 创建测试数据（需要认证）
-app.get('/test', authenticate, async (req, res) => {
+// 测试路由 - 创建测试数据
+app.get('/test', async (req, res) => {
   if (!dbConnected) {
     return res.status(503).json({
       success: false,
@@ -98,8 +101,8 @@ app.get('/test', authenticate, async (req, res) => {
   }
 });
 
-// 获取所有测试数据（需要认证）
-app.get('/data', authenticate, async (req, res) => {
+// 获取所有测试数据
+app.get('/data', async (req, res) => {
   if (!dbConnected) {
     return res.status(503).json({
       success: false,
@@ -122,8 +125,8 @@ app.get('/data', authenticate, async (req, res) => {
   }
 });
 
-// 新增POST路由 - 创建自定义数据（需要认证）
-app.post('/data', authenticate, async (req, res) => {
+// 新增POST路由 - 创建自定义数据
+app.post('/data', async (req, res) => {
   if (!dbConnected) {
     return res.status(503).json({
       success: false,
@@ -173,15 +176,15 @@ app.get('/health', (req, res) => {
   });
 });
 
-// 认证路由（公开）
-app.use('/api/auth', authRoutes);
-// 身份证实名认证（需要登录）
+// 身份证实名认证
 app.use('/api/idcard', idcardRoutes);
-// 支付相关路由（需要认证）
-app.use('/api/pay', payRoutes);
+// 聊天相关路由
+app.use('/api/chat', chatRoutes);
+// 支付相关路由（暂时注释，需要时取消注释）
+// app.use('/api/pay', payRoutes);
 
-// 删除测试数据路由 - 删除所有测试数据（需要认证）
-app.delete('/data', authenticate, async (req, res) => {
+// 删除测试数据路由 - 删除所有测试数据
+app.delete('/data', async (req, res) => {
   if (!dbConnected) {
     return res.status(503).json({
       success: false,
@@ -372,9 +375,16 @@ app.use((req, res) => {
   });
 });
 
+// 初始化 Socket.IO
+const { initSocketIO } = require('./socket');
+const io = initSocketIO(server);
+
 // 启动服务器，使用配置的端口
-app.listen(port, () => {
+server.listen(port, () => {
   console.log(`🚀 服务器运行在 http://localhost:${port}`);
   console.log(`📊 健康检查: http://localhost:${port}/health`);
-  console.log(`🔐 认证接口: http://localhost:${port}/api/auth`);
+  console.log(`🔌 Socket.IO 服务已启动`);
 });
+
+// 导出 io 实例供其他模块使用
+module.exports = { app, server, io };
