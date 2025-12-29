@@ -79,10 +79,10 @@ export async function connectSocket(userId, userInfo = {}) {
       })
 
       // 用户上线成功
-            socketInstance.on('user:online:success', (data) => {
-              console.log('✅ 用户上线成功:', data)
-              console.log('📋 当前在线用户:', data.onlineUsers)
-            })
+      socketInstance.on('user:online:success', (data) => {
+        console.log('✅ 用户上线成功:', data)
+        console.log('📋 当前在线用户:', data.onlineUsers)
+      })
 
       // 连接错误
       socketInstance.on('connect_error', (error) => {
@@ -171,21 +171,21 @@ export function sendMessage(toUserId, content, type = 'text', extra = {}) {
       return
     }
 
-          // #ifdef H5
-          console.log('📤 Socket.IO 发送消息:', {
-            fromUserId: currentUserId,
-            toUserId,
-            content: content.substring(0, 50),
-            type
-          })
+    // #ifdef H5
+    console.log('📤 Socket.IO 发送消息:', {
+      fromUserId: currentUserId,
+      toUserId,
+      content: content.substring(0, 50),
+      type
+    })
 
-          socketInstance.emit('message:send', {
-            fromUserId: currentUserId,
-            toUserId,
-            content,
-            type,
-            extra
-          })
+    socketInstance.emit('message:send', {
+      fromUserId: currentUserId,
+      toUserId,
+      content,
+      type,
+      extra
+    })
 
     // 等待发送成功确认
     const timeout = setTimeout(() => {
@@ -376,3 +376,4 @@ export default {
   isSocketConnected,
   getSocketInstance
 }
+

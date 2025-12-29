@@ -92,12 +92,7 @@ async function initSocketService() {
     onMessage(handleReceiveMessage)
     
     // 添加欢迎消息
-    addMessage({
-      content: '您好，我是' + doctorInfo.name + '，有什么可以帮助您的吗？',
-      sender: 'doctor',
-      senderName: doctorInfo.name,
-      avatar: doctorInfo.avatar
-    })
+
     
     scrollToBottom()
   } catch (error: any) {
@@ -192,20 +187,22 @@ async function sendChatMessage() {
 
   try {
     const content = inputText.value.trim()
+    const messageToSend = content
     
-    // 乐观更新：先显示在界面上
-    addMessage({
-      content: content,
-      sender: 'doctor', // 医生发送的消息
+    // 先添加到本地消息列表（乐观更新）
+    const doctorMessage: Message = {
+      id: Date.now().toString() + Math.random().toString(36).substr(2, 9),
+      content: messageToSend,
+      sender: 'doctor',
       senderName: doctorInfo.name,
       avatar: doctorInfo.avatar,
+      timestamp: Date.now(),
       type: 'text'
-    })
+    }
+    addMessage(doctorMessage)
     
-    const messageToSend = content
+    // 清空输入框
     inputText.value = ''
-    
-    nextTick(() => scrollToBottom())
     
     // 通过 Socket.IO 发送消息给患者
     console.log('📤 医生端发送消息:', {
@@ -213,7 +210,17 @@ async function sendChatMessage() {
       toUserId: patientInfo.value.id,
       content: messageToSend
     })
-    await sendMessage(patientInfo.value.id, messageToSend, 'text')
+    
+    const result = await sendMessage(patientInfo.value.id, messageToSend, 'text')
+    
+    // 更新消息ID为服务器返回的ID（如果有）
+    if (result && result.messageId) {
+      const lastMessage = messages.value[messages.value.length - 1]
+      if (lastMessage && lastMessage.sender === 'doctor' && lastMessage.content === messageToSend) {
+        lastMessage.id = result.messageId
+        lastMessage.timestamp = result.timestamp || lastMessage.timestamp
+      }
+    }
     
     console.log('✅ 消息发送成功（医生 -> 患者）')
   } catch (error: any) {
