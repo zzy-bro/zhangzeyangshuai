@@ -307,9 +307,16 @@ router.post('/ocr-recognize', optionalAuthenticate, handleUploadError(upload.fie
 /**
  * 调用OCR识别身份证信息（阿里云个人证照识别）
  * 支持两种认证方式：AccessKey（官方服务）或 AppCode（云市场服务）
+ * 
+ * ⚠️ 已禁用：阿里云API调用已撤销
  */
 async function recognizeIdCard(imagePath, side) {
   try {
+    // ⚠️ 阿里云OCR功能已禁用
+    console.warn('⚠️ 阿里云OCR功能已禁用');
+    return null;
+    
+    /* 原阿里云OCR代码已注释
     const ocrEndpoint = process.env.ALIYUN_OCR_ENDPOINT || '';
     const ocrAppcode = process.env.ALIYUN_OCR_APPCODE || '';
     const accessKeyId = process.env.ALIYUN_OCR_ACCESS_KEY_ID || '';
@@ -325,6 +332,7 @@ async function recognizeIdCard(imagePath, side) {
       return null;
     }
 
+    /* 原阿里云OCR代码已注释
     // 读取图片文件并转换为base64
     const imageBuffer = fs.readFileSync(imagePath);
     const base64Image = imageBuffer.toString('base64');
@@ -623,6 +631,7 @@ async function recognizeIdCard(imagePath, side) {
       console.warn('⚠️ OCR识别返回格式异常或未识别到数据:', JSON.stringify(result, null, 2));
       return null;
     }
+    */
   } catch (error) {
     console.error('❌ OCR识别失败:', error);
     return null;
@@ -713,12 +722,20 @@ router.post('/verify', optionalAuthenticate, async (req, res) => {
       console.log('ℹ️ 未提供图片ID，跳过OCR识别，直接进行实名认证');
     }
 
+    // ⚠️ 阿里云实名认证API调用已禁用
+    return res.status(503).json({ 
+      success: false, 
+      message: '身份证实名认证功能已禁用（阿里云API调用已撤销）' 
+    });
+    
+    /* 原阿里云实名认证代码已注释
     const endpoint = process.env.ALIYUN_IDCARD_ENDPOINT;
     const appcode = process.env.ALIYUN_IDCARD_APPCODE;
     if (!endpoint || !appcode) {
       return res.status(500).json({ success: false, message: '后端未配置阿里云参数，请检查 .env' });
     }
 
+    /* 原阿里云实名认证API调用代码已注释
     // 允许通过 env 修改字段名，兼容不同厂商接口字段
     // 阿里云常见字段名：name/idNumber 或 name/idcard
     // 注意：如果.env中配置错误，会使用默认值
@@ -1292,6 +1309,7 @@ router.post('/verify', optionalAuthenticate, async (req, res) => {
         imageVerified: imageVerified || false,
       });
     }
+    */
   } catch (error) {
     return res.status(500).json({
       success: false,
