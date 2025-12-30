@@ -3,6 +3,7 @@
 	import { getToken, getRefreshToken, getUserInfo } from '@/utils/auth.js'
 	// #endif
 	import { initTheme } from '@/utils/theme.js';
+	import { trackPageView } from '@/utils/tracker.js';
 	
 	export default {
 		globalData: {
@@ -13,6 +14,9 @@
 		onLaunch: function() {
 			console.warn('当前组件仅支持 uni_modules 目录结构 ，请升级 HBuilderX 到 3.1.0 版本以上！')
 			console.log('App Launch')
+			
+			// 应用启动埋点
+			trackPageView('app_launch')
 			
 			// #ifdef H5
 			// 初始化跨端口通信监听器（用于单点登录）
@@ -110,11 +114,15 @@
 		},
 		onShow: function() {
 			console.log('App Show')
+			// 应用显示埋点
+			trackPageView('app_show')
 			// 每次显示时也重新加载，确保数据同步
 			this.loadUserData();
 		},
 		onHide: function() {
 			console.log('App Hide')
+			// 应用隐藏埋点
+			trackPageView('app_hide')
 			// 应用隐藏时保存数据
 			this.saveUserData();
 		},

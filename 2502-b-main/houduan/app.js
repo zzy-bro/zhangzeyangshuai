@@ -9,12 +9,14 @@ const http = require('http');
 // 导入模型以确保它们被注册
 require('./models/User');
 require('./models/IdCardVerify');
+require('./models/TrackingEvent');
 
 const idcardRoutes = require('./routes/idcard');
 const chatRoutes = require('./routes/chat');
 const authRoutes = require('./routes/auth');
+const trackingRoutes = require('./routes/tracking');
 // 支付路由（如果需要可以取消注释并安装 alipay-sdk）
-const payRoutes = require('./routes/pay');
+// const payRoutes = require('./routes/pay');
 
 // 创建Express应用
 const app = express();
@@ -183,8 +185,10 @@ app.use('/api/idcard', idcardRoutes);
 app.use('/api/chat', chatRoutes);
 // 认证相关路由（登录、注册）
 app.use('/api/auth', authRoutes);
-// 支付相关路由
-app.use('/api/pay', payRoutes);
+// 埋点统计相关路由
+app.use('/api/tracking', trackingRoutes);
+// 支付相关路由（如果需要可以取消注释并安装 alipay-sdk）
+// app.use('/api/pay', payRoutes);
 
 // 删除测试数据路由 - 删除所有测试数据
 app.delete('/data', async (req, res) => {
