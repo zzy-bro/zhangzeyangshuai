@@ -79,10 +79,10 @@ export async function connectSocket(userId, userInfo = {}) {
       })
 
       // 用户上线成功
-            socketInstance.on('user:online:success', (data) => {
-              console.log('✅ 用户上线成功:', data)
-              console.log('📋 当前在线用户:', data.onlineUsers)
-            })
+      socketInstance.on('user:online:success', (data) => {
+        console.log('✅ 用户上线成功:', data)
+        console.log('📋 当前在线用户:', data.onlineUsers)
+      })
 
       // 连接错误
       socketInstance.on('connect_error', (error) => {
@@ -171,36 +171,90 @@ export function sendMessage(toUserId, content, type = 'text', extra = {}) {
       return
     }
 
-          // #ifdef H5
-          console.log('📤 Socket.IO 发送消息:', {
-            fromUserId: currentUserId,
-            toUserId,
-            content: content.substring(0, 50),
-            type
-          })
+    // #ifdef H5
+    // 根据消息类型和大小调整超时时间
+    // 图片消息（base64）通常较大，需要更长的超时时间
+    const isImageMessage = type === 'image'
+    const contentSize = content.length
+    const timeoutDuration = isImageMessage ? 30000 : 10000 // 图片消息30秒，其他10秒
+    
+    console.log('📤 Socket.IO 发送消息:', {
+      fromUserId: currentUserId,
+      toUserId,
+      content: content.substring(0, 50) + (content.length > 50 ? '...' : ''),
+      type,
+      contentSize: `${(contentSize / 1024).toFixed(2)} KB`,
+      timeout: `${timeoutDuration / 1000}秒`
+    })
 
-          socketInstance.emit('message:send', {
-            fromUserId: currentUserId,
-            toUserId,
-            content,
-            type,
-            extra
-          })
+    // 检查连接状态
+    if (!socketInstance.connected) {
+      reject(new Error('Socket.IO 连接已断开，请重新连接'))
+      return
+    }
 
-    // 等待发送成功确认
+    // 创建唯一标识，用于匹配响应
+    const messageId = `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+    let timeoutCleared = false
+
+    // 设置超时
     const timeout = setTimeout(() => {
-      reject(new Error('发送消息超时'))
-    }, 10000)
+      if (!timeoutCleared) {
+        timeoutCleared = true
+        console.error('❌ 发送消息超时:', {
+          messageId,
+          type,
+          contentSize: `${(contentSize / 1024).toFixed(2)} KB`,
+          timeout: `${timeoutDuration / 1000}秒`
+        })
+        reject(new Error(`发送消息超时（${timeoutDuration / 1000}秒）`))
+      }
+    }, timeoutDuration)
 
-    socketInstance.once('message:sent', (data) => {
-      clearTimeout(timeout)
-      resolve(data)
-    })
+    // 监听发送成功确认
+    const onSent = (data) => {
+      if (!timeoutCleared) {
+        timeoutCleared = true
+        clearTimeout(timeout)
+        console.log('✅ 消息发送确认收到:', data)
+        resolve(data)
+      }
+    }
 
-    socketInstance.once('message:error', (error) => {
-      clearTimeout(timeout)
-      reject(new Error(error.error || '发送消息失败'))
-    })
+    // 监听发送错误
+    const onError = (error) => {
+      if (!timeoutCleared) {
+        timeoutCleared = true
+        clearTimeout(timeout)
+        console.error('❌ 消息发送失败:', error)
+        reject(new Error(error.error || '发送消息失败'))
+      }
+    }
+
+    socketInstance.once('message:sent', onSent)
+    socketInstance.once('message:error', onError)
+
+    // 发送消息
+    try {
+      socketInstance.emit('message:send', {
+        fromUserId: currentUserId,
+        toUserId,
+        content,
+        type,
+        extra,
+        messageId // 添加消息ID用于追踪
+      })
+      console.log('📨 消息已发送，等待确认...')
+    } catch (error) {
+      if (!timeoutCleared) {
+        timeoutCleared = true
+        clearTimeout(timeout)
+        socketInstance.off('message:sent', onSent)
+        socketInstance.off('message:error', onError)
+        console.error('❌ 发送消息异常:', error)
+        reject(new Error('发送消息时发生异常: ' + (error.message || error)))
+      }
+    }
     // #endif
 
     // #ifndef H5
@@ -376,3 +430,4 @@ export default {
   isSocketConnected,
   getSocketInstance
 }
+
