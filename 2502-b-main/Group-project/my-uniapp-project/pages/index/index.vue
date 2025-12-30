@@ -235,6 +235,27 @@
 import { ref, onMounted } from 'vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 
+// 检查登录状态
+function checkLogin(): boolean {
+  const token = uni.getStorageSync('token')
+  if (!token) {
+    // 未登录，跳转到登录页
+    // 使用 reLaunch 确保清除当前页面栈，避免用户通过返回键回到首页
+    uni.reLaunch({
+      url: '/pages/login/login',
+      fail: (err) => {
+        console.error('跳转到登录页失败:', err)
+        // 如果 reLaunch 失败，尝试使用 redirectTo
+        uni.redirectTo({
+          url: '/pages/login/login'
+        })
+      }
+    })
+    return false
+  }
+  return true
+}
+
 interface Hospital {
   id: number
   name: string
@@ -588,6 +609,10 @@ const loadCity = () => {
 
 // 页面加载时读取保存的城市
 onMounted(() => {
+  // 检查登录状态
+  if (!checkLogin()) {
+    return
+  }
   loadCity()
 })
 
@@ -605,6 +630,10 @@ if (typeof uni !== 'undefined' && uni.$on) {
 // uni-app 会自动识别 onShow 生命周期钩子
 // @ts-ignore
 function onShow() {
+  // 每次显示页面时检查登录状态
+  if (!checkLogin()) {
+    return
+  }
   loadCity()
 }
 </script>
