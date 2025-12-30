@@ -12,8 +12,7 @@ require('./models/IdCardVerify');
 
 const idcardRoutes = require('./routes/idcard');
 const chatRoutes = require('./routes/chat');
-// 支付路由暂时注释，如果需要可以取消注释并安装 alipay-sdk
-// const payRoutes = require('./routes/pay');
+const payRoutes = require('./routes/pay');
 
 // 创建Express应用
 const app = express();
@@ -180,8 +179,8 @@ app.get('/health', (req, res) => {
 app.use('/api/idcard', idcardRoutes);
 // 聊天相关路由
 app.use('/api/chat', chatRoutes);
-// 支付相关路由（暂时注释，需要时取消注释）
-// app.use('/api/pay', payRoutes);
+// 支付相关路由
+app.use('/api/pay', payRoutes);
 
 // 删除测试数据路由 - 删除所有测试数据
 app.delete('/data', async (req, res) => {
