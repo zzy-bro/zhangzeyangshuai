@@ -363,7 +363,48 @@ const handleAccountLogin = async () => {
       
       // 保存用户信息（如果有）
       if (res.data) {
-        uni.setStorageSync('userInfo', JSON.stringify(res.data))
+        // 统一保存为对象，方便后续直接读取
+        uni.setStorageSync('userInfo', res.data)
+
+        // 以用户ID（或用户名）作为 key，实现“每个用户一份资料”
+        const userId = res.data.id || res.data._id || res.data.userId || res.data.username
+        try {
+          // 读取现有的所有用户资料映射
+          const allProfiles = uni.getStorageSync('userProfilesById') || {}
+
+          // 取出当前用户已有资料，没有则初始化默认资料
+          let profile = allProfiles[userId] || {
+            avatarUrl: 'https://dummyimage.com/200x200/4a90e2/ffffff&text=Avatar',
+            nickname: res.data.username || '用户昵称',
+            gender: '保密',
+            phone: '',
+            authStatus: '未认证',
+            realname: '',
+            idCard: ''
+          }
+
+          // 确保昵称至少是当前用户名
+          if (!profile.nickname) {
+            profile.nickname = res.data.username || '用户昵称'
+          }
+
+          // 写回映射与当前用户标记
+          allProfiles[userId] = profile
+          uni.setStorageSync('userProfilesById', allProfiles)
+          uni.setStorageSync('currentUserId', userId)
+
+          // 同步到全局数据，便于各页面使用
+          const app = getApp && getApp()
+          if (app && app.globalData) {
+            app.globalData.userInfo = res.data
+            app.globalData.userProfile = profile
+          }
+
+          // 兼容旧逻辑：同时保留一份当前用户的 userProfile
+          uni.setStorageSync('userProfile', profile)
+        } catch (e) {
+          console.warn('同步登录用户信息到全局失败:', e)
+        }
       }
       
       uni.showToast({

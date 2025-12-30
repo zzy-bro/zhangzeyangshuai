@@ -37,6 +37,36 @@ const userSchema = new mongoose.Schema({
   },
   lastLogin: {
     type: Date
+  },
+  // 账号设置 / 个人资料字段
+  avatarUrl: {
+    type: String
+  },
+  nickname: {
+    type: String,
+    trim: true
+  },
+  gender: {
+    type: String,
+    enum: ['男', '女', '保密'],
+    default: '保密'
+  },
+  phone: {
+    type: String,
+    trim: true
+  },
+  authStatus: {
+    type: String,
+    enum: ['未认证', '已认证'],
+    default: '未认证'
+  },
+  realname: {
+    type: String,
+    trim: true
+  },
+  idCard: {
+    type: String,
+    trim: true
   }
 }, {
   timestamps: true

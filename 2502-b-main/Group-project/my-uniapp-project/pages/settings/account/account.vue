@@ -62,7 +62,8 @@ export default {
       nickname: '用户昵称',
       gender: '保密',
       authStatus: '未认证',
-      phone: '158****1234'
+      // 默认手机号为空：非手机号登录时不显示演示号码
+      phone: ''
     };
   },
   computed: {
@@ -71,32 +72,35 @@ export default {
     }
   },
   onShow() {
-    // 优先从本地存储读取，确保数据持久化
+    const app = getApp();
+    app.globalData = app.globalData || {};
+
+    // 当前登录用户信息（来自后端/数据库）
+    const userInfo = app.globalData.userInfo || uni.getStorageSync('userInfo') || {};
+
+    // 优先从本地存储读取 userProfile，用于头像、昵称等可编辑资料
     let profile = {};
     try {
       const cached = uni.getStorageSync('userProfile');
       if (cached && Object.keys(cached).length > 0) {
         profile = cached;
-        // 同步到全局数据
-        const app = getApp();
-        app.globalData = app.globalData || {};
         app.globalData.userProfile = profile;
       }
     } catch (e) {
       console.warn('读取本地存储失败:', e);
     }
-    
-    // 如果本地存储没有，从全局数据读取
+
+    // 如果本地没有，再从全局数据里兜底
     if (!profile || Object.keys(profile).length === 0) {
-      const app = getApp();
-      profile = (app.globalData && app.globalData.userProfile) || {};
+      profile = app.globalData.userProfile || {};
     }
     
     // 更新页面数据
     this.avatarUrl = profile.avatarUrl || this.avatarUrl;
     this.nickname = profile.nickname || this.nickname;
     this.gender = profile.gender || this.gender;
-    this.phone = profile.phone || this.phone;
+    // 手机号优先使用后端返回的 phone 字段，其次使用本地 profile 中的记录，否则为空
+    this.phone = userInfo.phone || profile.phone || '';
     this.authStatus = profile.authStatus || this.authStatus;
     
     // 兜底头像
@@ -110,15 +114,15 @@ export default {
     });
   },
   methods: {
-    saveProfile() {
+    async saveProfile() {
       const app = getApp();
       app.globalData = app.globalData || {};
       
       // 保留已有的认证信息（如果存在）
       const existingProfile = app.globalData.userProfile || {};
-      
-      // 合并更新用户资料
-      app.globalData.userProfile = {
+
+      // 合并更新当前用户的资料（本地状态）
+      const mergedProfile = {
         ...existingProfile, // 保留已有数据（如 realname, idCard）
         avatarUrl: this.avatarUrl,
         nickname: this.nickname,
@@ -126,25 +130,69 @@ export default {
         phone: this.phone,
         authStatus: this.authStatus || existingProfile.authStatus || '未认证'
       };
-      
-      // 持久化保存到本地存储
+
+      app.globalData.userProfile = mergedProfile;
+
+      // 1. 先调用后端接口持久化到数据库
       try {
-        uni.setStorageSync('userProfile', app.globalData.userProfile);
-        console.log('✅ 用户资料已保存到本地存储');
+        const { request } = require('@/utils/api.js');
+        const res = await request({
+          url: '/auth/me',
+          method: 'PUT',
+          data: {
+            avatarUrl: this.avatarUrl,
+            nickname: this.nickname,
+            gender: this.gender,
+            phone: this.phone
+          },
+          showLoading: true
+        });
+
+        if (!res || !res.success) {
+          throw new Error(res?.message || '保存到服务器失败');
+        }
+
+        // 同步服务器返回的最新用户数据
+        const updated = res.data || {};
+        app.globalData.userInfo = {
+          ...(app.globalData.userInfo || {}),
+          avatarUrl: updated.avatarUrl,
+          nickname: updated.nickname,
+          gender: updated.gender,
+          phone: updated.phone
+        };
+
+        uni.setStorageSync('userInfo', app.globalData.userInfo);
+
+        uni.showToast({
+          title: '已保存到云端',
+          icon: 'success'
+        });
+      } catch (error) {
+        console.error('❌ 保存到服务器失败:', error);
+        uni.showToast({
+          title: error.message || '保存到服务器失败',
+          icon: 'none'
+        });
+      }
+
+      // 2. 本地按用户ID缓存一份，方便离线显示
+      try {
+        const userInfo = app.globalData.userInfo || uni.getStorageSync('userInfo') || {};
+        const userId = userInfo.id || userInfo._id || userInfo.userId || userInfo.username || 'anonymous';
+
+        const allProfiles = uni.getStorageSync('userProfilesById') || {};
+        allProfiles[userId] = mergedProfile;
+
+        uni.setStorageSync('userProfilesById', allProfiles);
+        uni.setStorageSync('currentUserId', userId);
+
+        // 兼容旧逻辑：同时保存当前用户的 userProfile
+        uni.setStorageSync('userProfile', mergedProfile);
+
+        console.log('✅ 用户资料已按用户ID保存(本地 + 数据库):', userId);
       } catch (e) {
         console.error('❌ 保存本地缓存失败:', e);
-        // 如果存储失败，尝试清理后重试
-        try {
-          uni.removeStorageSync('userProfile');
-          uni.setStorageSync('userProfile', app.globalData.userProfile);
-          console.log('✅ 重试保存成功');
-        } catch (retryError) {
-          console.error('❌ 重试保存也失败:', retryError);
-          uni.showToast({
-            title: '保存失败，请重试',
-            icon: 'none'
-          });
-        }
       }
     },
     async changeAvatar() {

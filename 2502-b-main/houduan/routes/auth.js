@@ -234,8 +234,10 @@ router.post('/login', async (req, res) => {
   }
 });
 
+const { authenticate } = require('../middleware/auth');
+
 // 获取当前用户信息
-router.get('/me', async (req, res) => {
+router.get('/me', authenticate, async (req, res) => {
   try {
     // 这个路由应该在认证中间件之后使用
     // 所以我们假设req.user已经被设置
@@ -270,7 +272,15 @@ router.get('/me', async (req, res) => {
         email: user.email,
         status: user.status,
         createdAt: user.createdAt,
-        updatedAt: user.updatedAt
+        updatedAt: user.updatedAt,
+        // 个人资料字段
+        avatarUrl: user.avatarUrl,
+        nickname: user.nickname,
+        gender: user.gender,
+        phone: user.phone,
+        authStatus: user.authStatus,
+        realname: user.realname,
+        idCard: user.idCard
       }
     });
   } catch (error) {
@@ -531,6 +541,63 @@ router.post('/login-by-code', async (req, res) => {
     res.status(500).json({
       success: false,
       message: '登录失败',
+      error: error.message
+    });
+  }
+});
+
+// 更新当前用户的个人资料（账号设置）
+router.put('/me', authenticate, async (req, res) => {
+  try {
+    if (!req.user || !req.user.id) {
+      return res.status(401).json({
+        success: false,
+        message: '未授权访问'
+      });
+    }
+
+    const { avatarUrl, nickname, gender, phone } = req.body;
+
+    const update = {};
+    if (typeof avatarUrl === 'string') update.avatarUrl = avatarUrl;
+    if (typeof nickname === 'string') update.nickname = nickname.trim();
+    if (typeof gender === 'string') update.gender = gender;
+    if (typeof phone === 'string') update.phone = phone.trim();
+
+    const user = await User.findByIdAndUpdate(
+      req.user.id,
+      { $set: update },
+      { new: true }
+    );
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: '用户不存在'
+      });
+    }
+
+    res.json({
+      success: true,
+      message: '资料已更新',
+      data: {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+        status: user.status,
+        avatarUrl: user.avatarUrl,
+        nickname: user.nickname,
+        gender: user.gender,
+        phone: user.phone,
+        authStatus: user.authStatus,
+        realname: user.realname,
+        idCard: user.idCard
+      }
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: '更新用户资料失败',
       error: error.message
     });
   }
