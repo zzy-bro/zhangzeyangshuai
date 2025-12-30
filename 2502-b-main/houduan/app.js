@@ -9,6 +9,7 @@ const http = require('http');
 // 导入模型以确保它们被注册
 require('./models/User');
 require('./models/IdCardVerify');
+require('./models/VerificationCode');
 require('./models/TrackingEvent');
 
 const idcardRoutes = require('./routes/idcard');
@@ -34,11 +35,24 @@ app.use((req, res, next) => {
   next();
 });
 
-// 解决CORS跨域问题
+// 解决CORS跨域问题（支持携带 Cookie / 凭证）
 app.use((req, res, next) => {
-  res.setHeader('Access-Control-Allow-Origin', '*'); // 允许所有来源，生产环境中应该限制为特定域名
+  const origin = req.headers.origin;
+
+  // 允许的前端地址（根据实际情况补充/修改）
+  const allowedOrigins = [
+    'http://localhost:5174', // Vue3 管理端
+    'http://localhost:5173', // uniapp H5 端（如有需要）
+  ];
+
+  if (origin && allowedOrigins.includes(origin)) {
+    // 不能在带 credentials 的情况下使用 '*'，必须回显具体 origin
+    res.setHeader('Access-Control-Allow-Origin', origin);
+  }
+
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  // 允许携带 Cookie / 凭证
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   
   // 处理预检请求
