@@ -223,6 +223,34 @@ export default {
         this.theme = getCurrentTheme();
       }
     },
+    // 检测是否为移动设备
+    isMobileDevice() {
+      // #ifdef H5
+      if (typeof window !== 'undefined' && window.navigator) {
+        const userAgent = window.navigator.userAgent || '';
+        const mobileRegex = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile|mobile|CriOS/i;
+        return mobileRegex.test(userAgent);
+      }
+      // #endif
+      
+      // uni-app 环境检测
+      // #ifdef APP-PLUS
+      return true; // App环境默认为移动端
+      // #endif
+      
+      // #ifdef MP
+      return true; // 小程序环境默认为移动端
+      // #endif
+      
+      // 默认根据屏幕宽度判断
+      try {
+        const systemInfo = uni.getSystemInfoSync();
+        return systemInfo.platform !== 'devtools' && (systemInfo.platform === 'ios' || systemInfo.platform === 'android');
+      } catch (e) {
+        return false;
+      }
+    },
+    
     async goPay(item) {
       try {
         const amount = item.price;
@@ -234,16 +262,22 @@ export default {
           return;
         }
 
+        // 检测是否为移动设备
+        const isMobile = this.isMobileDevice();
+        console.log('📱 设备类型检测:', isMobile ? '移动端' : 'PC端');
+
         // 显示加载提示
         uni.showLoading({
           title: '正在创建支付订单...',
           mask: true
         });
 
+        // 传递设备类型信息给后端
         const res = await post('/pay/alipay/createOrder', {
           amount,
           subject: `${item.doctorName}就诊费用`,
-          appointmentId: item.id || ''
+          appointmentId: item.id || '',
+          isMobile: isMobile // 传递设备类型
         });
 
         uni.hideLoading();
@@ -257,11 +291,81 @@ export default {
           return;
         }
 
+        console.log('✅ 支付订单创建成功，支付方式:', res.payMethod || '未知');
+        console.log('🔍 调试信息 - payUrl长度:', res.payUrl?.length || 0);
+        console.log('🔍 调试信息 - payUrl前100字符:', res.payUrl?.substring(0, 100) || '无');
+        console.log('🔍 调试信息 - payUrl是否包含gateway.do:', res.payUrl?.includes('gateway.do') || false);
+
+        // 验证 payUrl 是否完整
+        if (!res.payUrl || typeof res.payUrl !== 'string') {
+          uni.showToast({
+            title: '支付URL无效，请重试',
+            icon: 'none',
+            duration: 3000
+          });
+          console.error('❌ payUrl 无效:', res.payUrl);
+          return;
+        }
+
+        // 检查 payUrl 是否包含完整的支付参数
+        if (!res.payUrl.includes('gateway.do') || !res.payUrl.includes('?')) {
+          uni.showToast({
+            title: '支付URL不完整，请联系客服',
+            icon: 'none',
+            duration: 3000
+          });
+          console.error('❌ payUrl 不完整:', res.payUrl);
+          return;
+        }
+
         // 跳转到支付宝支付页面
         // #ifdef H5
         if (typeof window !== 'undefined') {
-          // 使用新窗口打开支付页面（移动端会自动适配）
-          window.location.href = res.payUrl;
+          try {
+            // 检测 payUrl 是 URL 还是 HTML form
+            const isHtmlForm = res.payUrl.trim().startsWith('<form') || res.payUrl.includes('<form');
+            
+            if (isHtmlForm) {
+              // 如果是 HTML form，需要注入到页面并自动提交
+              console.log('📝 检测到HTML form，将注入页面并自动提交...');
+              const div = document.createElement('div');
+              div.innerHTML = res.payUrl;
+              div.style.display = 'none';
+              document.body.appendChild(div);
+              
+              // 查找表单并提交
+              const form = div.querySelector('form');
+              if (form) {
+                setTimeout(() => {
+                  form.submit();
+                }, 100);
+              } else {
+                throw new Error('无法找到表单元素');
+              }
+            } else {
+              // 如果是 URL，直接跳转
+              console.log('🔗 检测到URL，直接跳转...');
+              console.log('🔗 payUrl前200字符:', res.payUrl.substring(0, 200));
+              setTimeout(() => {
+                window.location.href = res.payUrl;
+              }, 100);
+            }
+          } catch (jumpError) {
+            console.error('❌ 跳转失败:', jumpError);
+            uni.showToast({
+              title: '跳转失败，请重试',
+              icon: 'none',
+              duration: 3000
+            });
+            // 尝试使用 window.open 作为备用方案
+            try {
+              if (!res.payUrl.includes('<form')) {
+                window.open(res.payUrl, '_self');
+              }
+            } catch (openError) {
+              console.error('❌ window.open 也失败:', openError);
+            }
+          }
         } else {
           uni.showToast({
             title: '当前环境不支持支付跳转',
