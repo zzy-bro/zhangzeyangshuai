@@ -57,6 +57,8 @@
 </template>
 
 <script>
+import { logout as ssoLogout, clearAuth } from '@/utils/auth.js';
+
 export default {
   data() {
     return {
@@ -102,7 +104,29 @@ export default {
         content: '确定退出登录吗？',
         success: (res) => {
           if (res.confirm) {
-            uni.showToast({ title: '已退出', icon: 'none' });
+            // 优先调用统一的登出逻辑（会通知后端并清理 SSO token）
+            try {
+              ssoLogout();
+            } catch (e) {
+              // 如果调用失败，至少清理本地认证信息
+              try {
+                clearAuth && clearAuth();
+              } catch (e2) {}
+            }
+
+            // 清除当前项目中使用的 token 和用户缓存
+            try {
+              uni.removeStorageSync('token');
+              uni.removeStorageSync('userInfo');
+              uni.removeStorageSync('userProfile');
+              uni.removeStorageSync('userProfilesById');
+              uni.removeStorageSync('currentUserId');
+            } catch (e) {}
+
+            // 返回登录页，清空页面栈，避免返回到已登录页面
+            uni.reLaunch({
+              url: '/pages/login/login'
+            });
           }
         }
       });

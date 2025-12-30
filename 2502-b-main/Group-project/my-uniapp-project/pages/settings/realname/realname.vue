@@ -196,8 +196,8 @@ export default {
         this.authed = false;
       }
       
-      // 加载用户基本信息
-      const userInfo = app.globalData.userInfo || stored;
+      // 加载当前登录用户的基本信息
+      const userInfo = app.globalData.userInfo || uni.getStorageSync('userInfo') || stored;
       this.username = userInfo.username || userInfo.nickname || stored.nickname || '用户';
       this.avatarUrl = userInfo.avatar || stored.avatarUrl || '/static/logo.png';
       
@@ -483,10 +483,20 @@ export default {
           app.globalData.userProfile.idCard = id;
           app.globalData.userProfile.authStatus = '已认证';
           app.globalData.userProfile.authTime = new Date().getTime();
-          
+
+          // 根据当前用户ID按用户维度保存认证信息
           try {
+            const userInfo = app.globalData.userInfo || uni.getStorageSync('userInfo') || {};
+            const userId = userInfo.id || userInfo._id || userInfo.userId || userInfo.username || 'anonymous';
+            const allProfiles = uni.getStorageSync('userProfilesById') || {};
+            allProfiles[userId] = app.globalData.userProfile;
+
+            uni.setStorageSync('userProfilesById', allProfiles);
+            uni.setStorageSync('currentUserId', userId);
+            // 兼容旧逻辑
             uni.setStorageSync('userProfile', app.globalData.userProfile);
-            console.log('✅ 认证信息已保存到本地存储');
+
+            console.log('✅ 认证信息已按用户ID保存:', userId);
           } catch (e) {
             console.error('❌ 保存用户信息失败:', e);
           }
