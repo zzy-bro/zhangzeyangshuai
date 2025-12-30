@@ -43,6 +43,12 @@ const inputText = ref('')
 const chatContainer = ref<HTMLElement | null>(null)
 const isConnected = ref(false)
 
+// 图片预览相关
+const showImagePreview = ref(false)
+const previewImageUrl = ref('')
+const previewImageList = ref<string[]>([])
+const previewCurrentIndex = ref(0)
+
 // 医生信息（实际应该从登录信息获取）
 const doctorInfo = {
   name: '张医生',
@@ -259,21 +265,78 @@ const handleKeyPress = (e: KeyboardEvent) => {
 }
 
 // 预览图片
-const previewImage = (imageUrl: string) => {
-  if (!imageUrl) return
-  
-  // 创建图片预览窗口
-  const img = new Image()
-  img.src = imageUrl
-  img.onload = () => {
-    // 在新窗口中打开图片
-    window.open(imageUrl, '_blank')
+const previewImage = (imageUrl: string, allImages?: string[]) => {
+  if (!imageUrl) {
+    console.warn('⚠️ 图片URL为空，无法预览')
+    return
   }
-  img.onerror = () => {
-    console.error('图片预览失败:', imageUrl)
-    alert('图片加载失败，URL: ' + imageUrl.substring(0, 50))
+  
+  console.log('🖼️ 预览图片:', imageUrl, '图片列表:', allImages?.length || 0)
+  
+  previewImageUrl.value = imageUrl
+  
+  // 如果有图片列表，使用列表；否则只显示当前图片
+  if (allImages && allImages.length > 0) {
+    previewImageList.value = allImages
+    previewCurrentIndex.value = allImages.indexOf(imageUrl)
+    if (previewCurrentIndex.value === -1) {
+      previewCurrentIndex.value = 0
+      previewImageList.value = [imageUrl]
+    }
+  } else {
+    previewImageList.value = [imageUrl]
+    previewCurrentIndex.value = 0
+  }
+  
+  showImagePreview.value = true
+  console.log('✅ 图片预览模态框已打开')
+}
+
+// 关闭图片预览
+const closeImagePreview = () => {
+  showImagePreview.value = false
+  previewImageUrl.value = ''
+  previewImageList.value = []
+  previewCurrentIndex.value = 0
+}
+
+// 切换上一张图片
+const prevImage = () => {
+  if (previewCurrentIndex.value > 0) {
+    previewCurrentIndex.value--
+    previewImageUrl.value = previewImageList.value[previewCurrentIndex.value]
   }
 }
+
+// 切换下一张图片
+const nextImage = () => {
+  if (previewCurrentIndex.value < previewImageList.value.length - 1) {
+    previewCurrentIndex.value++
+    previewImageUrl.value = previewImageList.value[previewCurrentIndex.value]
+  }
+}
+
+// 键盘事件处理（ESC关闭，左右箭头切换）
+const handleKeyDown = (e: KeyboardEvent) => {
+  if (!showImagePreview.value) return
+  
+  if (e.key === 'Escape') {
+    closeImagePreview()
+  } else if (e.key === 'ArrowLeft') {
+    prevImage()
+  } else if (e.key === 'ArrowRight') {
+    nextImage()
+  }
+}
+
+// 监听键盘事件
+onMounted(() => {
+  window.addEventListener('keydown', handleKeyDown)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeyDown)
+})
 
 // 处理图片加载错误
 const handleImageError = (e: Event, imgData?: any) => {
@@ -306,6 +369,14 @@ const handleImageLoad = (e: Event) => {
   const img = e.target as HTMLImageElement
   console.log('图片加载成功:', img.src)
 }
+
+// 获取所有图片消息的URL列表（用于预览时切换）
+const getAllImageUrls = (): string[] => {
+  return messages.value
+    .filter(msg => msg.type === 'image')
+    .map(msg => msg.imageUrl || msg.content)
+    .filter(url => url && url.trim() !== '')
+}
 </script>
 
 <template>
@@ -331,72 +402,74 @@ const handleImageLoad = (e: Event) => {
         <div
           v-for="message in messages"
           :key="message.id"
-          class="message-item"
-          :class="{ 'message-user': message.sender === 'user', 'message-doctor': message.sender === 'doctor' }"
+          class="message-wrapper"
+          :class="message.sender === 'user' ? 'user-wrapper' : 'doctor-wrapper'"
         >
-          <div class="message-avatar">
-            {{ message.avatar || '👤' }}
-          </div>
-          <div class="message-content">
-            <div class="message-header">
-              <span class="message-sender">{{ message.senderName }}</span>
-              <span class="message-time">{{ formatTime(message.timestamp) }}</span>
-            </div>
-            <div class="message-bubble">
-              <!-- 患者信息卡片 -->
-              <template v-if="message.type === 'patient-card' && message.patientCardData">
-                <div class="patient-card">
-                  <div class="patient-header">
-                    <div class="patient-avatar">👤</div>
-                    <span class="patient-info">
-                      {{ message.patientCardData.patientInfo.name }} 
-                      {{ message.patientCardData.patientInfo.gender }} | 
-                      {{ message.patientCardData.patientInfo.age }}岁
-                    </span>
-                  </div>
-                  <div class="symptom-section" v-if="message.patientCardData.symptomDescription">
-                    <div class="symptom-label">症状描述:</div>
-                    <div class="symptom-text">{{ message.patientCardData.symptomDescription }}</div>
-                  </div>
-                  <div class="symptom-images" v-if="message.patientCardData.images && message.patientCardData.images.length > 0">
-                    <div
-                      v-for="(img, index) in message.patientCardData.images"
-                      :key="index"
-                      class="image-item"
-                      @click="previewImage(img.url || img.thumb)"
-                    >
-                      <img 
-                        :src="img.thumb || img.url" 
-                        :alt="`图片 ${index + 1}`" 
-                        class="symptom-img"
-                        @error="(e) => handleImageError(e, img)"
-                        @load="handleImageLoad"
-                      />
-                      <div v-if="img.type === 'video'" class="video-badge">视频</div>
-                      <div v-if="!img.thumb && !img.url" class="image-placeholder">图片加载中...</div>
-                    </div>
+          <!-- 患者头像（左侧） -->
+          <div v-if="message.sender === 'user'" class="user-avatar">👤</div>
+          
+          <!-- 消息卡片 -->
+          <div class="message-card" :class="message.sender === 'user' ? 'user-message' : 'doctor-message'">
+            <!-- 患者信息卡片 -->
+            <template v-if="message.type === 'patient-card' && message.patientCardData">
+              <div class="patient-card">
+                <div class="patient-header">
+                  <div class="patient-avatar">👤</div>
+                  <span class="patient-info">
+                    {{ message.patientCardData.patientInfo.name }} 
+                    {{ message.patientCardData.patientInfo.gender }} | 
+                    {{ message.patientCardData.patientInfo.age }}岁
+                  </span>
+                </div>
+                <div class="symptom-section" v-if="message.patientCardData.symptomDescription">
+                  <div class="symptom-label">症状描述:</div>
+                  <div class="symptom-text">{{ message.patientCardData.symptomDescription }}</div>
+                </div>
+                <div class="symptom-images" v-if="message.patientCardData.images && message.patientCardData.images.length > 0">
+                  <div
+                    v-for="(img, index) in message.patientCardData.images"
+                    :key="index"
+                    class="image-item"
+                    @click="previewImage(img.url || img.thumb, message.patientCardData.images.map(i => i.url || i.thumb))"
+                  >
+                    <img 
+                      :src="img.thumb || img.url" 
+                      :alt="`图片 ${index + 1}`" 
+                      class="symptom-img"
+                      @error="(e) => handleImageError(e, img)"
+                      @load="handleImageLoad"
+                    />
+                    <div v-if="img.type === 'video'" class="video-badge">视频</div>
+                    <div v-if="!img.thumb && !img.url" class="image-placeholder">图片加载中...</div>
                   </div>
                 </div>
-              </template>
-              <!-- 文本消息 -->
-              <template v-else-if="message.type === 'text' || !message.type">
+              </div>
+            </template>
+            
+            <!-- 普通消息（文本或图片） -->
+            <template v-else>
+              <!-- 文本内容 -->
+              <div v-if="message.type === 'text' || !message.type" class="message-text">
                 {{ message.content }}
-              </template>
-              <!-- 图片消息 -->
-              <template v-else-if="message.type === 'image'">
+              </div>
+              <!-- 图片内容 -->
+              <div v-if="message.type === 'image'" class="message-image-wrapper">
                 <img 
                   :src="message.imageUrl || message.content" 
-                  alt="患者上传的图片"
+                  alt="图片"
                   class="message-image"
-                  @click="previewImage(message.imageUrl || message.content)"
+                  @click="previewImage(message.imageUrl || message.content, getAllImageUrls())"
                   @error="(e) => {
                     console.error('图片加载失败:', message.imageUrl || message.content);
                     (e.target as HTMLImageElement).style.display = 'none';
                   }"
                 />
-              </template>
-            </div>
+              </div>
+            </template>
           </div>
+          
+          <!-- 医生头像（右侧） -->
+          <div v-if="message.sender === 'doctor'" class="doctor-avatar">👨‍⚕️</div>
         </div>
       </div>
 
@@ -425,6 +498,54 @@ const handleImageLoad = (e: Event) => {
         </div>
         <div class="input-tips">
           <span>按 Enter 发送，Shift + Enter 换行</span>
+        </div>
+      </div>
+
+      <!-- 图片预览模态框 -->
+      <div v-if="showImagePreview" class="image-preview-modal" @click="closeImagePreview">
+        <div class="image-preview-content" @click.stop>
+          <div class="image-preview-header">
+            <span class="image-preview-title">
+              图片预览 ({{ previewCurrentIndex + 1 }}/{{ previewImageList.length }})
+            </span>
+            <button class="image-preview-close" @click="closeImagePreview">×</button>
+          </div>
+          <div class="image-preview-body">
+            <button 
+              v-if="previewImageList.length > 1 && previewCurrentIndex > 0"
+              class="image-preview-nav image-preview-prev"
+              @click.stop="prevImage"
+            >
+              ‹
+            </button>
+            <img 
+              :src="previewImageUrl" 
+              alt="预览图片"
+              class="image-preview-img"
+              @error="() => {
+                console.error('图片加载失败:', previewImageUrl)
+                alert('图片加载失败')
+              }"
+            />
+            <button 
+              v-if="previewImageList.length > 1 && previewCurrentIndex < previewImageList.length - 1"
+              class="image-preview-nav image-preview-next"
+              @click.stop="nextImage"
+            >
+              ›
+            </button>
+          </div>
+          <div class="image-preview-footer" v-if="previewImageList.length > 1">
+            <div class="image-preview-dots">
+              <span
+                v-for="(img, index) in previewImageList"
+                :key="index"
+                class="image-preview-dot"
+                :class="{ active: index === previewCurrentIndex }"
+                @click.stop="previewCurrentIndex = index; previewImageUrl = img"
+              ></span>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -523,11 +644,15 @@ const handleImageLoad = (e: Event) => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  background-color: #f6f7fb;
 }
 
-.message-item {
+.message-wrapper {
   display: flex;
+  align-items: flex-start;
   gap: 12px;
+  margin-bottom: 20px;
+  width: 100%;
   animation: fadeIn 0.3s ease-in;
 }
 
@@ -542,111 +667,118 @@ const handleImageLoad = (e: Event) => {
   }
 }
 
-.message-doctor {
-  flex-direction: row-reverse;
+/* 患者消息（左侧） */
+.user-wrapper {
+  justify-content: flex-start;
+  align-self: flex-start;
 }
 
-.message-avatar {
-  width: 40px;
-  height: 40px;
+.user-avatar {
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
+  background-color: #e8f4eb;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 20px;
+  font-size: 16px;
   flex-shrink: 0;
-  background: #f0f0f0;
 }
 
-.message-doctor .message-avatar {
-  background: #e3f2fd;
+/* 医生消息（右侧） */
+.doctor-wrapper {
+  justify-content: flex-end;
+  flex-direction: row-reverse;
+  align-self: flex-end;
+  margin-left: auto;
+  width: fit-content;
+  max-width: 85%;
 }
 
-.message-user .message-avatar {
-  background: #e8f4eb;
-}
-
-.message-content {
-  flex: 1;
-  max-width: 70%;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.message-doctor .message-content {
-  align-items: flex-end;
-}
-
-.message-header {
+.doctor-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background-color: #f0f0f0;
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: #6e736c;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
 }
 
-.message-doctor .message-header {
-  flex-direction: row-reverse;
-}
-
-.message-sender {
-  font-weight: 500;
-}
-
-.message-time {
-  font-size: 11px;
-  opacity: 0.7;
-}
-
-.message-bubble {
-  padding: 10px 14px;
-  border-radius: 12px;
-  background: #f0f0f0;
-  color: #2d2f31;
-  line-height: 1.5;
+/* 消息卡片 */
+.message-card {
+  max-width: 70%;
+  border-radius: 20px;
+  padding: 15px 20px;
   word-wrap: break-word;
   white-space: pre-wrap;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  background-color: #fff;
 }
 
-.message-doctor .message-bubble {
-  background: #e3f2fd;
-  color: #2d2f31;
+/* 患者消息卡片（左侧，灰色背景） */
+.user-message {
+  background-color: #f0f0f0 !important;
+  color: #333;
+  border-bottom-left-radius: 4px;
+}
+
+/* 医生消息卡片（右侧，蓝色背景） */
+.doctor-message {
+  background-color: #007aff !important;
+  color: #fff;
   border-bottom-right-radius: 4px;
 }
 
-.message-user .message-bubble {
-  background: #f0f0f0;
-  color: #2d2f31;
-  border-bottom-left-radius: 4px;
+/* 文本消息 */
+.message-text {
+  font-size: 14px;
+  line-height: 1.5;
+  color: inherit;
+}
+
+.user-message .message-text {
+  color: #333 !important;
+}
+
+.doctor-message .message-text {
+  color: #fff !important;
+}
+
+/* 图片消息 */
+.message-image-wrapper {
+  margin: -4px;
 }
 
 .message-image {
   max-width: 300px;
   max-height: 300px;
-  border-radius: 8px;
+  border-radius: 12px;
   cursor: pointer;
-  object-fit: contain;
+  object-fit: cover;
   display: block;
   width: 100%;
   height: auto;
+  transition: opacity 0.2s, transform 0.2s;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-.message-bubble {
-  padding: 10px 14px;
-  
-  &:has(.message-image) {
-    padding: 8px;
-  }
-  
-  &:has(.patient-card) {
-    padding: 16px;
-  }
+.message-image:hover {
+  opacity: 0.9;
+  transform: scale(1.02);
+}
+
+.message-image:active {
+  opacity: 0.8;
 }
 
 .patient-card {
-  background: #fff;
-  border-radius: 12px;
+  background: transparent;
+  border-radius: 0;
+  padding: 0;
   
   .patient-header {
     display: flex;
@@ -655,14 +787,14 @@ const handleImageLoad = (e: Event) => {
     margin-bottom: 16px;
     
     .patient-avatar {
-      width: 40px;
-      height: 40px;
+      width: 30px;
+      height: 30px;
       border-radius: 50%;
       background: #f0f0f0;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 20px;
+      font-size: 16px;
       flex-shrink: 0;
     }
     
@@ -681,6 +813,7 @@ const handleImageLoad = (e: Event) => {
       color: #333;
       font-weight: 600;
       margin-bottom: 8px;
+      display: block;
     }
     
     .symptom-text {
@@ -688,6 +821,7 @@ const handleImageLoad = (e: Event) => {
       color: #666;
       line-height: 1.6;
       word-wrap: break-word;
+      display: block;
     }
   }
   
@@ -697,29 +831,37 @@ const handleImageLoad = (e: Event) => {
     gap: 12px;
     
     .image-item {
-      width: 120px;
-      height: 120px;
+      width: 80px;
+      height: 80px;
       border-radius: 8px;
       overflow: hidden;
       background: #f0f0f0;
       position: relative;
       cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s;
+      
+      &:hover {
+        transform: scale(1.05);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      }
       
       .symptom-img {
         width: 100%;
         height: 100%;
         object-fit: cover;
+        display: block;
       }
       
       .video-badge {
         position: absolute;
-        left: 8px;
-        top: 8px;
-        background: rgba(0, 0, 0, 0.6);
+        left: 4px;
+        top: 4px;
+        background: rgba(0, 0, 0, 0.7);
         color: #fff;
-        font-size: 12px;
-        padding: 4px 8px;
+        font-size: 10px;
+        padding: 2px 6px;
         border-radius: 4px;
+        z-index: 1;
       }
       
       .image-placeholder {
@@ -730,7 +872,6 @@ const handleImageLoad = (e: Event) => {
         color: #999;
         font-size: 12px;
         text-align: center;
-        display: none;
       }
     }
   }
@@ -830,7 +971,191 @@ const handleImageLoad = (e: Event) => {
 
 :global(.dark) .chat-status-bar {
   background: #1e2a3a;
-  border-bottom-color: #2a3544;
+}
+
+/* 图片预览模态框样式 */
+.image-preview-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  animation: fadeIn 0.2s ease-in;
+}
+
+.image-preview-content {
+  position: relative;
+  width: 90%;
+  max-width: 1200px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.image-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  background: rgba(0, 0, 0, 0.8);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* 图片预览模态框样式 */
+.image-preview-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  animation: fadeIn 0.2s ease-in;
+}
+
+.image-preview-content {
+  position: relative;
+  width: 90%;
+  max-width: 1200px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.image-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  background: rgba(0, 0, 0, 0.8);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.image-preview-title {
+  color: #fff;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.image-preview-close {
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 24px;
+  line-height: 1;
+  border-radius: 4px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s;
+}
+
+.image-preview-close:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.image-preview-body {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 400px;
+  max-height: calc(90vh - 120px);
+  overflow: hidden;
+}
+
+.image-preview-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.image-preview-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 48px;
+  height: 48px;
+  border: none;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font-size: 32px;
+  line-height: 1;
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+  z-index: 10;
+}
+
+.image-preview-nav:hover {
+  background: rgba(255, 255, 255, 0.3);
+  transform: translateY(-50%) scale(1.1);
+}
+
+.image-preview-prev {
+  left: 20px;
+}
+
+.image-preview-next {
+  right: 20px;
+}
+
+.image-preview-footer {
+  padding: 16px 20px;
+  background: rgba(0, 0, 0, 0.8);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.image-preview-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.image-preview-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.3);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.image-preview-dot.active {
+  background: #fff;
+  width: 24px;
+  border-radius: 4px;
+}
+
+.image-preview-dot:hover {
+  background: rgba(255, 255, 255, 0.5);
+}
+
+/* 暗色模式下的图片预览 */
+:global(.dark) .image-preview-modal {
+  background-color: rgba(0, 0, 0, 0.95);
 }
 
 :global(.dark) .status-text,

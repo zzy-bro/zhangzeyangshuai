@@ -54,24 +54,50 @@
           <input v-model="idCard" class="input" placeholder="自动识别或手动输入" maxlength="18" :disabled="ocrRecognizing" />
         </view>
         
-        <!-- OCR识别结果显示（仅在完全识别时显示） -->
-        <view v-if="ocrResult && ocrResult.name && ocrResult.idNumber" class="ocr-result">
-          <view class="ocr-result-title">✅ 识别结果</view>
-          <view class="ocr-result-item">
+        <!-- OCR识别结果显示（识别到任何信息时都显示） -->
+        <view v-if="ocrResult && (ocrResult.name || ocrResult.idNumber || ocrResult.address || ocrResult.gender || ocrResult.birthDate || ocrResult.nationality)" class="ocr-result">
+          <view class="ocr-result-title">
+            <text v-if="ocrResult.name && ocrResult.idNumber">✅ 识别成功</text>
+            <text v-else>⚠️ 部分识别</text>
+          </view>
+          <view v-if="ocrResult.name" class="ocr-result-item">
             <text class="ocr-label">姓名：</text>
             <text class="ocr-value">{{ ocrResult.name }}</text>
           </view>
-          <view class="ocr-result-item">
+          <view v-if="ocrResult.idNumber" class="ocr-result-item">
             <text class="ocr-label">身份证号：</text>
             <text class="ocr-value">{{ ocrResult.idNumber }}</text>
+          </view>
+          <view v-if="ocrResult.gender" class="ocr-result-item">
+            <text class="ocr-label">性别：</text>
+            <text class="ocr-value">{{ ocrResult.gender }}</text>
+          </view>
+          <view v-if="ocrResult.birthDate" class="ocr-result-item">
+            <text class="ocr-label">出生日期：</text>
+            <text class="ocr-value">{{ ocrResult.birthDate }}</text>
+          </view>
+          <view v-if="ocrResult.nationality" class="ocr-result-item">
+            <text class="ocr-label">民族：</text>
+            <text class="ocr-value">{{ ocrResult.nationality }}</text>
           </view>
           <view v-if="ocrResult.address" class="ocr-result-item">
             <text class="ocr-label">地址：</text>
             <text class="ocr-value">{{ ocrResult.address }}</text>
           </view>
-          <view v-if="ocrResult.gender" class="ocr-result-item">
-            <text class="ocr-label">性别：</text>
-            <text class="ocr-value">{{ ocrResult.gender }}</text>
+          <view v-if="ocrResult.issueDate" class="ocr-result-item">
+            <text class="ocr-label">签发日期：</text>
+            <text class="ocr-value">{{ ocrResult.issueDate }}</text>
+          </view>
+          <view v-if="ocrResult.expiryDate" class="ocr-result-item">
+            <text class="ocr-label">有效期至：</text>
+            <text class="ocr-value">{{ ocrResult.expiryDate }}</text>
+          </view>
+          <view v-if="ocrResult.issueAuthority" class="ocr-result-item">
+            <text class="ocr-label">签发机关：</text>
+            <text class="ocr-value">{{ ocrResult.issueAuthority }}</text>
+          </view>
+          <view v-if="!ocrResult.name || !ocrResult.idNumber" class="ocr-result-tip">
+            <text class="tip-text">⚠️ 部分信息未识别，请手动补充</text>
           </view>
         </view>
         
@@ -212,16 +238,30 @@ export default {
           if (type === 'front') {
             this.idCardFront = tempFilePath;
             this.idCardFrontPath = tempFilePath;
-            // 清除之前的OCR识别结果，等待用户点击认证按钮时再识别
+            // 清除之前的OCR识别结果
             this.ocrResult = null;
             this.frontImageId = null;
             this.realname = '';
             this.idCard = '';
+            
+            // 上传正面图片后立即进行OCR识别
+            console.log('📸 已选择身份证正面图片，开始OCR识别...');
+            await this.performOCRForImage('front', tempFilePath);
           } else {
             this.idCardBack = tempFilePath;
             this.idCardBackPath = tempFilePath;
-            // 清除之前的OCR识别结果
+            // 清除反面图片的OCR结果
             this.backImageId = null;
+            
+            // 如果正面图片已识别，继续识别反面；否则只识别反面
+            if (this.idCardFrontPath) {
+              console.log('📸 已选择身份证反面图片，开始OCR识别...');
+              await this.performOCRForImage('back', tempFilePath);
+            } else {
+              // 只有反面图片，也进行识别
+              console.log('📸 已选择身份证反面图片（无正面），开始OCR识别...');
+              await this.performOCRForImage('back', tempFilePath);
+            }
           }
         },
         fail: (err) => {
@@ -237,6 +277,87 @@ export default {
           }
         }
       });
+    },
+    
+    // 为单个图片执行OCR识别（上传后立即识别）
+    async performOCRForImage(type, imagePath) {
+      if (!imagePath) {
+        return;
+      }
+      
+      this.ocrRecognizing = true;
+      
+      try {
+        console.log(`🔍 开始OCR识别身份证${type === 'front' ? '正面' : '反面'}...`);
+        uni.showLoading({ 
+          title: type === 'front' ? '识别正面中...' : '识别反面中...', 
+          mask: true 
+        });
+        
+        // 调用OCR识别接口
+        const frontPath = type === 'front' ? imagePath : this.idCardFrontPath;
+        const backPath = type === 'back' ? imagePath : this.idCardBackPath;
+        
+        const res = await ocrRecognizeIdCard(frontPath || '', backPath || '');
+        
+        if (res.success && res.data) {
+          // 保存OCR识别结果
+          this.ocrResult = res.data;
+          this.frontImageId = res.frontImageId || this.frontImageId;
+          this.backImageId = res.backImageId || this.backImageId;
+          
+          // 立即自动填充姓名和身份证号（无论是否完整）
+          if (res.data.name) {
+            this.realname = res.data.name;
+            console.log('✅ 已自动填充姓名:', res.data.name);
+          }
+          if (res.data.idNumber) {
+            this.idCard = res.data.idNumber;
+            console.log('✅ 已自动填充身份证号:', res.data.idNumber);
+          }
+          
+          uni.hideLoading();
+          
+          // 检查是否为部分识别
+          if (res.partial) {
+            // 部分识别，提示用户手动输入缺失信息
+            console.log('ℹ️ OCR部分识别，已填充可用信息:', res.data);
+            uni.showToast({ 
+              title: '识别部分成功，请补充缺失信息', 
+              icon: 'none',
+              duration: 2000
+            });
+          } else {
+            // 完全识别成功，提示用户
+            console.log('✅ OCR识别成功:', res.data);
+            uni.showToast({ 
+              title: '识别成功，信息已自动填充', 
+              icon: 'success', 
+              duration: 2000 
+            });
+          }
+        } else {
+          // OCR识别失败，静默处理，不显示错误提示
+          console.log('ℹ️ OCR识别未返回数据，请手动输入');
+          uni.hideLoading();
+          uni.showToast({ 
+            title: '识别失败，请手动输入信息', 
+            icon: 'none',
+            duration: 2000
+          });
+        }
+      } catch (error) {
+        // OCR识别失败，静默处理
+        console.log('ℹ️ OCR识别失败，请手动输入:', error.message);
+        uni.hideLoading();
+        uni.showToast({ 
+          title: '识别失败，请手动输入信息', 
+          icon: 'none',
+          duration: 2000
+        });
+      } finally {
+        this.ocrRecognizing = false;
+      }
     },
     
     // 执行OCR识别
@@ -1002,6 +1123,18 @@ export default {
   flex: 1;
   font-size: 26rpx;
   color: #333;
+  font-weight: 500;
+}
+
+.ocr-result-tip {
+  margin-top: 16rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx solid #e0e0e0;
+}
+
+.tip-text {
+  font-size: 24rpx;
+  color: #ff9800;
   font-weight: 500;
 }
 </style>
