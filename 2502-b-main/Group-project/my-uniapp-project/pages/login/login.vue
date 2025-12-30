@@ -453,13 +453,109 @@ const handleAccountLogin = async () => {
 }
 
 // 手机号登录
-const handlePhoneLogin = () => {
-  // TODO: 实现手机号登录逻辑
-  console.log('手机号登录', phoneForm.value)
+const handlePhoneLogin = async () => {
+  // 清空错误信息
+  errorMessage.value = ''
+  
+  // 验证输入
+  if (!phoneForm.value.phone || !phoneForm.value.code) {
+    errorMessage.value = '请输入手机号和验证码'
+    uni.showToast({
+      title: '请输入手机号和验证码',
+      icon: 'none',
+      duration: 2000
+    })
+    return
+  }
+  
+  // 验证手机号格式
+  const phoneRegex = /^1[3-9]\d{9}$/
+  if (!phoneRegex.test(phoneForm.value.phone)) {
+    errorMessage.value = '请输入正确的手机号'
+    uni.showToast({
+      title: '请输入正确的手机号',
+      icon: 'none',
+      duration: 2000
+    })
+    return
+  }
+  
+  // 验证验证码格式
+  if (phoneForm.value.code.length !== 6) {
+    errorMessage.value = '验证码为6位数字'
+    uni.showToast({
+      title: '验证码为6位数字',
+      icon: 'none',
+      duration: 2000
+    })
+    return
+  }
+  
   loading.value = true
-  setTimeout(() => {
+  
+  try {
+    const res = await request({
+      url: '/auth/login-by-code',
+      method: 'POST',
+      data: {
+        phone: phoneForm.value.phone,
+        code: phoneForm.value.code
+      },
+      needAuth: false
+    })
+    
+    if (res.success && res.token) {
+      // 保存token
+      uni.setStorageSync('token', res.token)
+      
+      // 保存用户信息（如果有）
+      if (res.data) {
+        uni.setStorageSync('userInfo', JSON.stringify(res.data))
+      }
+      
+      uni.showToast({
+        title: '登录成功！',
+        icon: 'success',
+        duration: 1500
+      })
+      
+      // 延迟跳转，让用户看到成功提示
+      setTimeout(() => {
+        // 跳转到首页（tabBar页面需要使用switchTab）
+        uni.switchTab({
+          url: '/pages/index/index',
+          success: () => {
+            console.log('跳转到首页成功')
+          },
+          fail: (err) => {
+            console.error('跳转失败:', err)
+            // 如果switchTab失败，尝试使用reLaunch
+            uni.reLaunch({
+              url: '/pages/index/index'
+            })
+          }
+        })
+      }, 500)
+    } else {
+      errorMessage.value = res.message || '登录失败，请重试'
+      uni.showToast({
+        title: res.message || '登录失败，请重试',
+        icon: 'none',
+        duration: 2000
+      })
+    }
+  } catch (error) {
+    console.error('登录失败:', error)
+    const errorMsg = error.message || error.msg || '登录失败，请检查网络连接'
+    errorMessage.value = errorMsg
+    uni.showToast({
+      title: errorMsg,
+      icon: 'none',
+      duration: 2000
+    })
+  } finally {
     loading.value = false
-  }, 1000)
+  }
 }
 
 // 一键登录
@@ -477,16 +573,87 @@ const handleQuickLogin = () => {
 }
 
 // 发送验证码
-const handleSendCode = () => {
-  // TODO: 实现发送验证码逻辑
-  console.log('发送验证码', phoneForm.value.phone)
-  countdown.value = 60
-  const timer = setInterval(() => {
-    countdown.value--
-    if (countdown.value <= 0) {
-      clearInterval(timer)
+const handleSendCode = async () => {
+  // 验证手机号格式
+  if (!phoneForm.value.phone) {
+    uni.showToast({
+      title: '请输入手机号',
+      icon: 'none',
+      duration: 2000
+    })
+    return
+  }
+  
+  const phoneRegex = /^1[3-9]\d{9}$/
+  if (!phoneRegex.test(phoneForm.value.phone)) {
+    uni.showToast({
+      title: '请输入正确的手机号',
+      icon: 'none',
+      duration: 2000
+    })
+    return
+  }
+  
+  // 防止重复点击
+  if (countdown.value > 0) {
+    return
+  }
+  
+  loading.value = true
+  
+  try {
+    const res = await request({
+      url: '/auth/send-code',
+      method: 'POST',
+      data: {
+        phone: phoneForm.value.phone,
+        type: 'login'
+      },
+      needAuth: false
+    })
+    
+    if (res.success) {
+      uni.showToast({
+        title: '验证码已发送',
+        icon: 'success',
+        duration: 2000
+      })
+      
+      // 开始倒计时
+      countdown.value = 60
+      const timer = setInterval(() => {
+        countdown.value--
+        if (countdown.value <= 0) {
+          clearInterval(timer)
+        }
+      }, 1000)
+      
+      // 开发环境显示验证码（方便测试）
+      if (res.code) {
+        console.log('验证码（仅开发环境）:', res.code)
+        uni.showModal({
+          title: '验证码（开发环境）',
+          content: `验证码：${res.code}`,
+          showCancel: false
+        })
+      }
+    } else {
+      uni.showToast({
+        title: res.message || '发送失败，请重试',
+        icon: 'none',
+        duration: 2000
+      })
     }
-  }, 1000)
+  } catch (error) {
+    console.error('发送验证码失败:', error)
+    uni.showToast({
+      title: error.message || '发送失败，请检查网络',
+      icon: 'none',
+      duration: 2000
+    })
+  } finally {
+    loading.value = false
+  }
 }
 
 // 注册

@@ -4,16 +4,29 @@ const AlipaySdk = require('alipay-sdk').default;
 const router = express.Router();
 
 // ============= 最基础的沙箱支付配置 =============
-// 简单创建 Alipay SDK 实例，仅设置必要参数和一个适中的超时时间
-const alipaySdk = new AlipaySdk({
-  appId: process.env.ALIPAY_APP_ID,
-  privateKey: process.env.ALIPAY_APP_PRIVATE_KEY,
-  signType: process.env.ALIPAY_SIGN_TYPE || 'RSA2',
-  gateway: process.env.ALIPAY_GATEWAY_URL || 'https://openapi.alipaydev.com/gateway.do',
-  alipayPublicKey: process.env.ALIPAY_PUBLIC_KEY,
-  charset: process.env.ALIPAY_CHARSET || 'utf-8',
-  timeout: 30000, // 30 秒，给支付宝服务器足够的响应时间
-});
+// 检查支付宝配置是否完整
+const hasAlipayConfig = process.env.ALIPAY_APP_ID && process.env.ALIPAY_APP_PRIVATE_KEY;
+
+// 只有在配置完整时才初始化 Alipay SDK
+let alipaySdk = null;
+if (hasAlipayConfig) {
+  try {
+    alipaySdk = new AlipaySdk({
+      appId: process.env.ALIPAY_APP_ID,
+      privateKey: process.env.ALIPAY_APP_PRIVATE_KEY,
+      signType: process.env.ALIPAY_SIGN_TYPE || 'RSA2',
+      gateway: process.env.ALIPAY_GATEWAY_URL || 'https://openapi.alipaydev.com/gateway.do',
+      alipayPublicKey: process.env.ALIPAY_PUBLIC_KEY,
+      charset: process.env.ALIPAY_CHARSET || 'utf-8',
+      timeout: 30000, // 30 秒，给支付宝服务器足够的响应时间
+    });
+    console.log('✅ 支付宝 SDK 初始化成功');
+  } catch (error) {
+    console.warn('⚠️  支付宝 SDK 初始化失败:', error.message);
+  }
+} else {
+  console.warn('⚠️  支付宝配置不完整，支付功能将不可用。请配置 ALIPAY_APP_ID 和 ALIPAY_APP_PRIVATE_KEY');
+}
 
 // 获取当前服务的基础地址（用于拼接回调地址）
 function getBaseUrl(req) {
@@ -148,6 +161,14 @@ function extractPayUrlFromError(sdkError) {
  */
 // 为方便沙箱测试，这里不做登录校验
 router.post('/alipay/createOrder', async (req, res) => {
+  // 检查支付宝配置是否完整
+  if (!alipaySdk) {
+    return res.status(503).json({
+      success: false,
+      message: '支付宝支付功能未配置，请配置 ALIPAY_APP_ID 和 ALIPAY_APP_PRIVATE_KEY 环境变量'
+    });
+  }
+  
   try {
     const { amount, subject, appointmentId, isMobile } = req.body || {};
 
