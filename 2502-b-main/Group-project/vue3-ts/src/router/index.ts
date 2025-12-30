@@ -12,6 +12,7 @@ import AIAssistantView from '../views/AIAssistantView.vue'
 import HumanBodyView from '../views/HumanBodyView.vue'
 import LoginView from '../views/LoginView.vue'
 import ChatView from '../views/ChatView.vue'
+import AnalyticsView from '../views/AnalyticsView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -76,6 +77,11 @@ const router = createRouter({
           path: 'chat',
           name: 'chat',
           component: ChatView,
+        },
+        {
+          path: 'analytics',
+          name: 'analytics',
+          component: AnalyticsView,
         },
       ],
     },
