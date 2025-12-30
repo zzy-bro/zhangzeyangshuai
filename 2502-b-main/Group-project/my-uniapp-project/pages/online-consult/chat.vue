@@ -63,7 +63,12 @@
             {{ msg.content }}
           </view>
           <view v-else-if="msg.type === 'image'" class="message-image">
-            <image :src="msg.content" mode="aspectFill" class="chat-image"></image>
+            <image 
+              :src="msg.content" 
+              mode="aspectFill" 
+              class="chat-image"
+              @click="previewChatImage(msg.content)"
+            ></image>
           </view>
         </view>
         <view v-if="msg.isMe" class="patient-avatar-small">👤</view>
@@ -77,6 +82,9 @@
 
     <!-- 底部输入区域 -->
     <view class="input-area">
+      <view class="image-btn" @click="chooseImages">
+        <text class="image-icon">📷</text>
+      </view>
       <input
         v-model="inputText"
         class="chat-input"
@@ -320,47 +328,7 @@ async function convertImageToBase64(imagePath: string): Promise<string> {
  */
 async function sendConsultInfoToDoctor() {
   try {
-    // 转换所有图片为base64
-    const imagesWithBase64 = await Promise.all(
-      symptomImages.value.map(async (img: any) => {
-        try {
-          const imagePath = img.path || img.thumb || img
-          const base64 = await convertImageToBase64(imagePath)
-          return {
-            url: base64,
-            type: img.type || 'image',
-            thumb: base64 // 缩略图也用base64
-          }
-        } catch (error: any) {
-          console.error('转换图片失败:', error)
-          // 如果转换失败，使用原始URL
-          return {
-            url: img.path || img.thumb || img,
-            type: img.type || 'image',
-            thumb: img.thumb || img.path || img
-          }
-        }
-      })
-    )
-    
-    // 构建完整的患者信息卡片数据
-    const patientCardData = {
-      patientInfo: {
-        name: patientInfo.value.name,
-        gender: patientInfo.value.gender,
-        age: patientInfo.value.age
-      },
-      symptomDescription: symptomDescription.value || '',
-      images: imagesWithBase64
-    }
-    
-    // 发送完整的患者信息卡片给医生（作为一条特殊类型的消息）
-    await sendMessage(doctorId.value, JSON.stringify(patientCardData), 'patient-card', {
-      patientCardData: patientCardData
-    })
-    console.log('✅ 患者信息卡片已发送给医生', patientCardData)
-    
-    // 同时发送文本格式的咨询信息（用于兼容）
+    // 先发送文本格式的咨询信息（确保基本信息能送达）
     let consultContent = ''
     consultContent += `患者信息：${patientInfo.value.name} ${patientInfo.value.gender} ${patientInfo.value.age}岁\n\n`
     if (symptomDescription.value) {
@@ -377,11 +345,99 @@ async function sendConsultInfoToDoctor() {
       }
     }
     
+    // 先发送文本消息（快速，不会超时）
     if (consultContent.trim()) {
-      await sendMessage(doctorId.value, consultContent.trim(), 'text')
+      try {
+        await sendMessage(doctorId.value, consultContent.trim(), 'text')
+        console.log('✅ 文本咨询信息已发送')
+      } catch (error: any) {
+        console.error('❌ 发送文本咨询信息失败:', error)
+        // 文本消息失败不影响后续处理
+      }
     }
+    
+    // 如果有图片，逐个发送（避免一次性发送大文件导致超时）
+    if (symptomImages.value.length > 0) {
+      console.log(`📸 开始逐个发送 ${symptomImages.value.length} 个媒体文件`)
+      
+      for (let i = 0; i < symptomImages.value.length; i++) {
+        const img = symptomImages.value[i]
+        try {
+          const imagePath = img.path || img.thumb || img
+          console.log(`📤 正在发送第 ${i + 1}/${symptomImages.value.length} 个文件...`)
+          
+          const base64 = await convertImageToBase64(imagePath)
+          
+          // 发送单个图片消息（使用30秒超时）
+          await sendMessage(doctorId.value, base64, 'image', {
+            index: i,
+            total: symptomImages.value.length,
+            originalType: img.type || 'image'
+          })
+          
+          console.log(`✅ 第 ${i + 1} 个文件发送成功`)
+          
+          // 每个文件之间稍作延迟，避免服务器压力过大
+          if (i < symptomImages.value.length - 1) {
+            await new Promise(resolve => setTimeout(resolve, 500))
+          }
+        } catch (error: any) {
+          console.error(`❌ 发送第 ${i + 1} 个文件失败:`, error)
+          // 单个文件失败继续发送其他文件
+        }
+      }
+      
+      console.log('✅ 所有媒体文件发送完成')
+    }
+    
+    // 可选：如果图片较少（<=3张），也发送完整的患者信息卡片
+    if (symptomImages.value.length > 0 && symptomImages.value.length <= 3) {
+      try {
+        const imagesWithBase64 = await Promise.all(
+          symptomImages.value.map(async (img: any) => {
+            try {
+              const imagePath = img.path || img.thumb || img
+              const base64 = await convertImageToBase64(imagePath)
+              return {
+                url: base64,
+                type: img.type || 'image',
+                thumb: base64
+              }
+            } catch (error: any) {
+              console.error('转换图片失败:', error)
+              return {
+                url: img.path || img.thumb || img,
+                type: img.type || 'image',
+                thumb: img.thumb || img.path || img
+              }
+            }
+          })
+        )
+        
+        const patientCardData = {
+          patientInfo: {
+            name: patientInfo.value.name,
+            gender: patientInfo.value.gender,
+            age: patientInfo.value.age
+          },
+          symptomDescription: symptomDescription.value || '',
+          images: imagesWithBase64
+        }
+        
+        // 发送患者信息卡片
+        await sendMessage(doctorId.value, JSON.stringify(patientCardData), 'patient-card', {
+          patientCardData: patientCardData
+        })
+        console.log('✅ 患者信息卡片已发送给医生')
+      } catch (error: any) {
+        console.error('❌ 发送患者信息卡片失败（可选功能）:', error)
+        // 卡片发送失败不影响，因为文本和图片已经发送
+      }
+    }
+    
   } catch (error: any) {
     console.error('❌ 发送咨询信息失败:', error)
+    // 不抛出错误，避免影响后续流程
   }
 }
 
@@ -410,6 +466,11 @@ function handleReceiveMessage(message: any) {
       isMe: false, // 患者接收的消息，不是自己发送的
       timestamp: message.timestamp || Date.now(),
       avatar: ''
+    }
+    
+    // 如果是图片消息，确保content包含图片URL或base64
+    if (message.type === 'image') {
+      chatMessage.content = message.content || message.extra?.imageUrl || ''
     }
     
     messages.value.push(chatMessage)
@@ -455,6 +516,17 @@ function scrollToBottom() {
 
 const goBack = () => {
   uni.navigateBack()
+}
+
+/**
+ * 预览聊天中的图片
+ */
+const previewChatImage = (imageUrl: string) => {
+  if (!imageUrl) return
+  uni.previewImage({
+    urls: [imageUrl],
+    current: imageUrl
+  })
 }
 
 const previewImage = (index: number) => {
@@ -546,6 +618,94 @@ const closeVideoPreview = () => {
   showVideoPreview.value = false
   currentVideoPath.value = ''
   currentVideoThumb.value = ''
+}
+
+/**
+ * 选择图片（支持多图）
+ */
+function chooseImages() {
+  if (!socketConnected.value) {
+    uni.showToast({
+      title: '未连接，请稍候',
+      icon: 'none'
+    })
+    return
+  }
+
+  uni.chooseImage({
+    count: 9, // 最多选择9张图片
+    sizeType: ['original', 'compressed'], // 可以指定是原图还是压缩图，默认二者都有
+    sourceType: ['album', 'camera'], // 可以指定来源是相册还是相机，默认二者都有
+    success: async (res) => {
+      console.log('📸 选择的图片:', res.tempFilePaths)
+      
+      // 逐张发送图片
+      for (const imagePath of res.tempFilePaths) {
+        await sendImageMessage(imagePath)
+      }
+    },
+    fail: (err) => {
+      // 用户取消选择时不显示错误
+      if (err.errMsg && !err.errMsg.includes('cancel')) {
+        console.error('选择图片失败:', err)
+        uni.showToast({
+          title: '选择图片失败',
+          icon: 'none'
+        })
+      }
+    }
+  })
+}
+
+/**
+ * 发送图片消息
+ */
+async function sendImageMessage(imagePath: string) {
+  if (!socketConnected.value) {
+    return
+  }
+
+  try {
+    // 将图片转换为base64
+    const base64Image = await convertImageToBase64(imagePath)
+    
+    // 先显示在界面上（乐观更新）
+    const chatMessage: ChatMessage = {
+      id: Date.now().toString() + Math.random().toString(36).substr(2, 9),
+      content: base64Image,
+      type: 'image',
+      isMe: true, // 患者发送的消息
+      timestamp: Date.now()
+    }
+    messages.value.push(chatMessage)
+    
+    // 滚动到底部
+    nextTick(() => {
+      scrollToBottom()
+    })
+    
+    // 通过 Socket.IO 发送图片消息给医生
+    const patientId = getCurrentPatientId()
+    console.log('📤 患者端发送图片消息:', {
+      fromUserId: patientId,
+      toUserId: doctorId.value,
+      imageSize: base64Image.length
+    })
+    await sendMessage(doctorId.value, base64Image, 'image')
+    
+    console.log('✅ 图片消息发送成功（患者 -> 医生）')
+  } catch (error: any) {
+    console.error('发送图片消息失败:', error)
+    uni.showToast({
+      title: error.message || '发送图片失败',
+      icon: 'none'
+    })
+    // 移除刚才添加的消息
+    const lastIndex = messages.value.length - 1
+    if (lastIndex >= 0 && messages.value[lastIndex].isMe && messages.value[lastIndex].type === 'image') {
+      messages.value.splice(lastIndex, 1)
+    }
+  }
 }
 
 /**
@@ -928,6 +1088,27 @@ const scrollTop = ref(0)
   background-color: #fff;
   border-top: 1rpx solid #e5e5ea;
   box-sizing: border-box;
+  
+  .image-btn {
+    width: 60rpx;
+    height: 60rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: #f0f0f0;
+    border-radius: 30rpx;
+    cursor: pointer;
+    flex-shrink: 0;
+    
+    .image-icon {
+      font-size: 36rpx;
+    }
+    
+    &:active {
+      opacity: 0.7;
+      background-color: #e0e0e0;
+    }
+  }
   
   .chat-input {
     flex: 1;
