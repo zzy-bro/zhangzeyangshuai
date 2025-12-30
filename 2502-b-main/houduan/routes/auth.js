@@ -10,31 +10,47 @@ const User = mongoose.model('User');
 // 注册路由
 router.post('/register', async (req, res) => {
   try {
-    const { username, email, password, roleId } = req.body;
+    const { username, password } = req.body;
     
     // 验证输入
-    if (!username || !email || !password) {
+    if (!username || !password) {
       return res.status(400).json({
         success: false,
-        message: '用户名、邮箱和密码都是必填项'
+        message: '用户名和密码都是必填项'
       });
     }
     
-    // 检查用户是否已存在
-    const existingUser = await User.findOne({ $or: [{ email }, { username }] });
+    // 验证用户名长度
+    if (username.length < 3 || username.length > 30) {
+      return res.status(400).json({
+        success: false,
+        message: '用户名长度必须在3-30个字符之间'
+      });
+    }
+    
+    // 验证密码长度
+    if (password.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: '密码长度至少6位'
+      });
+    }
+    
+    // 检查用户是否已存在（去除空格，不区分大小写）
+    const trimmedUsername = username.trim();
+    const existingUser = await User.findOne({ 
+      username: { $regex: new RegExp(`^${trimmedUsername}$`, 'i') }
+    });
     if (existingUser) {
       return res.status(400).json({
         success: false,
-        message: '用户名或邮箱已被注册'
+        message: `用户名 "${existingUser.username}" 已被注册`
       });
     }
     
-    // 移除角色相关代码
-    
-    // 创建新用户
+    // 创建新用户（去除用户名空格）
     const newUser = new User({
-      username,
-      email,
+      username: trimmedUsername,
       password,
       status: 'active'
     });
@@ -52,13 +68,23 @@ router.post('/register', async (req, res) => {
       success: true,
       message: '注册成功！',
       token,
-      user: {
+      data: {
         id: newUser._id,
         username: newUser.username,
-        email: newUser.email
+        email: newUser.email,
+        status: newUser.status,
+        createdAt: newUser.createdAt
       }
     });
   } catch (error) {
+    // 处理MongoDB唯一索引错误
+    if (error.code === 11000) {
+      return res.status(400).json({
+        success: false,
+        message: '用户名已被注册'
+      });
+    }
+    
     res.status(500).json({
       success: false,
       message: '注册失败',
@@ -70,22 +96,38 @@ router.post('/register', async (req, res) => {
 // 登录路由
 router.post('/login', async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { username, email, password } = req.body;
     
     // 验证输入
-    if (!email || !password) {
+    if (!password) {
       return res.status(400).json({
         success: false,
-        message: '邮箱和密码都是必填项'
+        message: '密码是必填项'
       });
     }
     
+    // 用户名或邮箱至少需要一个
+    if (!username && !email) {
+      return res.status(400).json({
+        success: false,
+        message: '请输入用户名或邮箱'
+      });
+    }
+    
+    // 构建查询条件：支持用户名或邮箱登录
+    const query = {};
+    if (username) {
+      query.username = username;
+    } else if (email) {
+      query.email = email;
+    }
+    
     // 查找用户
-    const user = await User.findOne({ email }).select('+password');
+    const user = await User.findOne(query).select('+password');
     if (!user) {
       return res.status(401).json({
         success: false,
-        message: '邮箱或密码不正确'
+        message: '用户名或密码不正确'
       });
     }
     
@@ -102,11 +144,9 @@ router.post('/login', async (req, res) => {
     if (!isMatch) {
       return res.status(401).json({
         success: false,
-        message: '邮箱或密码不正确'
+        message: '用户名或密码不正确'
       });
     }
-    
-    // 移除角色相关代码
     
     // 更新最后登录时间
     user.lastLogin = Date.now();
@@ -125,10 +165,12 @@ router.post('/login', async (req, res) => {
       success: true,
       message: '登录成功！',
       token,
-      user: {
+      data: {
         id: user._id,
         username: user.username,
-        email: user.email
+        email: user.email,
+        status: user.status,
+        lastLogin: user.lastLogin
       }
     });
   } catch (error) {

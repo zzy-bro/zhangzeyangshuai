@@ -12,8 +12,9 @@ const userSchema = new mongoose.Schema({
   },
   email: {
     type: String,
-    required: true,
+    required: false,
     unique: true,
+    sparse: true, // 允许null值，但如果有值则必须唯一
     trim: true,
     lowercase: true,
     match: [/^\S+@\S+\.\S+$/, '请输入有效的邮箱地址']
@@ -27,7 +28,7 @@ const userSchema = new mongoose.Schema({
   role: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Role',
-    required: true
+    required: false
   },
   status: {
     type: String,
