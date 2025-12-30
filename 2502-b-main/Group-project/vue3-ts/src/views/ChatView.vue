@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, onMounted, onUnmounted, nextTick, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   connectSocket,
@@ -49,6 +49,21 @@ const previewImageUrl = ref('')
 const previewImageList = ref<string[]>([])
 const previewCurrentIndex = ref(0)
 
+// 患者列表相关
+interface Patient {
+  id: string
+  name: string
+  avatar?: string
+  isOnline?: boolean
+  lastMessage?: string
+  lastMessageTime?: number
+  unreadCount?: number
+}
+
+const patientList = ref<Patient[]>([])
+const selectedPatientId = ref<string>('')
+const searchKeyword = ref('')
+
 // 医生信息（实际应该从登录信息获取）
 const doctorInfo = {
   name: '张医生',
@@ -56,7 +71,7 @@ const doctorInfo = {
   id: 'doctor_001' // 使用固定的医生ID，确保患者端可以匹配
 }
 
-// 患者信息（从路由参数获取）
+// 患者信息（从路由参数或选中的患者获取）
 const patientInfo = ref({
   name: (route.query.patientName as string) || '患者',
   avatar: '👤',
@@ -65,6 +80,9 @@ const patientInfo = ref({
 
 // 初始化 Socket.IO 连接
 onMounted(async () => {
+  // 先初始化患者列表
+  initPatientList()
+  // 然后初始化Socket连接
   await initSocketService()
 })
 
@@ -377,6 +395,127 @@ const getAllImageUrls = (): string[] => {
     .map(msg => msg.imageUrl || msg.content)
     .filter(url => url && url.trim() !== '')
 }
+
+// 获取头像颜色（根据患者ID生成固定颜色）
+function getAvatarColor(patientId: string): string {
+  const colors = [
+    '#9C27B0', // 紫色
+    '#2196F3', // 蓝色
+    '#4CAF50', // 绿色
+    '#FF9800', // 橙色
+    '#F44336', // 红色
+    '#00BCD4', // 青色
+    '#E91E63', // 粉色
+    '#795548'  // 棕色
+  ]
+  // 根据ID的hash值选择颜色
+  let hash = 0
+  for (let i = 0; i < patientId.length; i++) {
+    hash = patientId.charCodeAt(i) + ((hash << 5) - hash)
+  }
+  return colors[Math.abs(hash) % colors.length]
+}
+
+/**
+ * 初始化患者列表（模拟数据，实际应该从API获取）
+ */
+function initPatientList() {
+  // 模拟患者列表数据
+  patientList.value = [
+    { id: 'patient_001', name: '王先生', avatar: '👤', isOnline: true, lastMessage: '您好，我想咨询一下', lastMessageTime: Date.now() - 1000 * 60 * 5 },
+    { id: 'patient_002', name: '李女士', avatar: '👤', isOnline: true, lastMessage: '谢谢医生', lastMessageTime: Date.now() - 1000 * 60 * 10 },
+    { id: 'patient_003', name: '张先生', avatar: '👤', isOnline: false, lastMessage: '好的，我明白了', lastMessageTime: Date.now() - 1000 * 60 * 30 },
+  ]
+  
+  // 如果有路由参数，选中对应的患者
+  const routePatientId = route.query.patientId as string
+  if (routePatientId) {
+    selectedPatientId.value = routePatientId
+    const patient = patientList.value.find(p => p.id === routePatientId)
+    if (patient) {
+      patientInfo.value = {
+        name: patient.name,
+        avatar: patient.avatar || '👤',
+        id: patient.id
+      }
+    }
+  } else if (patientList.value.length > 0) {
+    // 默认选中第一个患者
+    selectedPatientId.value = patientList.value[0].id
+    const firstPatient = patientList.value[0]
+    patientInfo.value = {
+      name: firstPatient.name,
+      avatar: firstPatient.avatar || '👤',
+      id: firstPatient.id
+    }
+  }
+}
+
+/**
+ * 选择患者
+ */
+function selectPatient(patient: Patient) {
+  selectedPatientId.value = patient.id
+  patientInfo.value = {
+    name: patient.name,
+    avatar: patient.avatar || '👤',
+    id: patient.id
+  }
+  
+  // 清空当前消息列表
+  messages.value = []
+  
+  // 重新初始化Socket连接（切换患者）
+  initSocketService()
+}
+
+/**
+ * 获取患者名称首字母（用于头像）
+ */
+function getPatientInitial(name: string): string {
+  if (!name) return '?'
+  // 提取中文或英文首字母
+  const firstChar = name.charAt(0)
+  if (/[\u4e00-\u9fa5]/.test(firstChar)) {
+    return firstChar
+  } else if (/[a-zA-Z]/.test(firstChar)) {
+    return firstChar.toUpperCase()
+  }
+  return '?'
+}
+
+/**
+ * 格式化时间
+ */
+function formatLastMessageTime(timestamp?: number): string {
+  if (!timestamp) return ''
+  const date = new Date(timestamp)
+  const now = new Date()
+  const diff = now.getTime() - date.getTime()
+  const minutes = Math.floor(diff / 60000)
+  const hours = Math.floor(diff / 3600000)
+  const days = Math.floor(diff / 86400000)
+  
+  if (minutes < 1) return '刚刚'
+  if (minutes < 60) return `${minutes}分钟前`
+  if (hours < 24) return `${hours}小时前`
+  if (days < 7) return `${days}天前`
+  return date.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' })
+}
+
+/**
+ * 过滤患者列表
+ */
+const filteredPatientList = computed(() => {
+  if (!searchKeyword.value.trim()) {
+    return patientList.value
+  }
+  const keyword = searchKeyword.value.toLowerCase()
+  return patientList.value.filter(patient => 
+    patient.name.toLowerCase().includes(keyword) ||
+    patient.id.toLowerCase().includes(keyword)
+  )
+})
 </script>
 
 <template>
@@ -386,16 +525,58 @@ const getAllImageUrls = (): string[] => {
       <p class="page-subtitle">与医生实时沟通，获取专业医疗建议</p>
     </header>
 
-    <div class="chat-wrapper">
-      <!-- 聊天状态栏 -->
-      <div class="chat-status-bar">
-        <div class="status-indicator" :class="{ connected: isConnected }"></div>
-        <span class="status-text">
-          {{ isConnected ? '在线' : '连接中...' }}
-        </span>
-        <span class="doctor-name">{{ doctorInfo.name }}</span>
-        <span class="patient-name">与 {{ patientInfo.name }} 的对话</span>
+    <div class="chat-layout">
+      <!-- 左侧患者列表 -->
+      <div class="patient-list-panel">
+        <div class="patient-list-header">
+          <h3 class="patient-list-title">用户列表</h3>
+        </div>
+        <div class="patient-list-search">
+          <input
+            v-model="searchKeyword"
+            type="text"
+            placeholder="搜索用户..."
+            class="search-input"
+          />
+        </div>
+        <div class="patient-list-content">
+          <div
+            v-for="patient in filteredPatientList"
+            :key="patient.id"
+            class="patient-item"
+            :class="{ active: selectedPatientId === patient.id }"
+            @click="selectPatient(patient)"
+          >
+            <div class="patient-status" :class="{ online: patient.isOnline }"></div>
+            <div class="patient-avatar-circle" :style="{ backgroundColor: getAvatarColor(patient.id) }">
+              {{ getPatientInitial(patient.name) }}
+            </div>
+            <div class="patient-info">
+              <div class="patient-name-row">
+                <span class="patient-name-text">{{ patient.name }}</span>
+              </div>
+              <div v-if="patient.lastMessage" class="patient-last-message">
+                {{ patient.lastMessage }}
+              </div>
+            </div>
+            <div v-if="patient.unreadCount && patient.unreadCount > 0" class="patient-unread">
+              {{ patient.unreadCount > 99 ? '99+' : patient.unreadCount }}
+            </div>
+          </div>
+        </div>
       </div>
+
+      <!-- 右侧聊天区域 -->
+      <div class="chat-wrapper">
+        <!-- 聊天状态栏 -->
+        <div class="chat-status-bar">
+          <div class="status-indicator" :class="{ connected: isConnected }"></div>
+          <span class="status-text">
+            {{ isConnected ? '在线' : '连接中...' }}
+          </span>
+          <span class="doctor-name">{{ doctorInfo.name }}</span>
+          <span class="patient-name">与 {{ patientInfo.name }} 的对话</span>
+        </div>
 
       <!-- 聊天消息区域 -->
       <div ref="chatContainer" class="chat-messages">
@@ -473,8 +654,8 @@ const getAllImageUrls = (): string[] => {
         </div>
       </div>
 
-      <!-- 输入区域 -->
-      <div class="chat-input-area">
+        <!-- 输入区域 -->
+        <div class="chat-input-area">
         <div class="input-wrapper">
           <textarea
             v-model="inputText"
@@ -496,13 +677,13 @@ const getAllImageUrls = (): string[] => {
             发送
           </button>
         </div>
-        <div class="input-tips">
-          <span>按 Enter 发送，Shift + Enter 换行</span>
+          <div class="input-tips">
+            <span>按 Enter 发送，Shift + Enter 换行</span>
+          </div>
         </div>
-      </div>
 
-      <!-- 图片预览模态框 -->
-      <div v-if="showImagePreview" class="image-preview-modal" @click="closeImagePreview">
+        <!-- 图片预览模态框 -->
+        <div v-if="showImagePreview" class="image-preview-modal" @click="closeImagePreview">
         <div class="image-preview-content" @click.stop>
           <div class="image-preview-header">
             <span class="image-preview-title">
@@ -548,6 +729,7 @@ const getAllImageUrls = (): string[] => {
           </div>
         </div>
       </div>
+      </div>
     </div>
   </div>
 </template>
@@ -559,6 +741,151 @@ const getAllImageUrls = (): string[] => {
   padding: 24px;
   display: flex;
   flex-direction: column;
+}
+
+/* 聊天布局 */
+.chat-layout {
+  display: flex;
+  gap: 24px;
+  flex: 1;
+  min-height: 0;
+}
+
+/* 左侧患者列表面板 */
+.patient-list-panel {
+  width: 320px;
+  background: #ffffff;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.patient-list-header {
+  padding: 20px;
+  border-bottom: 1px solid #e9ecef;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.patient-list-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #2d2f31;
+  margin: 0;
+}
+
+.patient-list-search {
+  padding: 16px 20px;
+  border-bottom: 1px solid #e9ecef;
+}
+
+.search-input {
+  width: 100%;
+  padding: 10px 16px;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.search-input:focus {
+  border-color: #007aff;
+}
+
+.patient-list-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 0;
+}
+
+.patient-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+  position: relative;
+}
+
+.patient-item:hover {
+  background-color: #f8f9fa;
+}
+
+.patient-item.active {
+  background-color: #e3f2fd;
+}
+
+.patient-status {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: #c0c4cc;
+  flex-shrink: 0;
+}
+
+.patient-status.online {
+  background-color: #4CAF50;
+}
+
+.patient-avatar-circle {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.patient-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.patient-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.patient-name-text {
+  font-size: 15px;
+  font-weight: 500;
+  color: #2d2f31;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.patient-last-message {
+  font-size: 13px;
+  color: #6e736c;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.patient-unread {
+  background-color: #f44336;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 12px;
+  min-width: 20px;
+  text-align: center;
+  flex-shrink: 0;
 }
 
 .page-header {
