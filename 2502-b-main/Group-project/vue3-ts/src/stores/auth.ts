@@ -223,13 +223,18 @@ export const useAuthStore = defineStore('auth', () => {
     console.log('Vue3 SSO 通信已初始化')
 
     // 启动时同步登录状态（从后端 API）
+    // 注意：admin-auth 路由中没有 sync 接口，所以暂时跳过同步功能
     const syncLoginStatus = async () => {
+      // 暂时跳过同步功能，因为 admin-auth 路由中没有 sync 接口
+      return
+      
+      /* 如果将来需要同步功能，可以在这里添加
       try {
         console.log('Vue3 开始同步登录状态...')
         const apiUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api'
-        const response = await fetch(`${apiUrl}/auth/sync`, {
+        const response = await fetch(`${apiUrl}/admin-auth/sync`, {
           method: 'POST',
-          credentials: 'include', // 重要：包含 Cookie
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
           }
@@ -237,44 +242,12 @@ export const useAuthStore = defineStore('auth', () => {
 
         if (response.ok) {
           const data = await response.json()
-          console.log('同步响应:', data)
-
-          if (data.success && data.synced && data.token) {
-            // 如果用户主动登出，不自动同步
-            if (isManualLogout.value) {
-              console.log('⚠️ 用户已主动登出，跳过自动同步')
-              return
-            }
-
-            // 同步成功，保存 token 和用户信息
-            token.value = data.token
-            localStorage.setItem('sso_token', data.token)
-
-            if (data.refreshToken) {
-              refreshToken.value = data.refreshToken
-              localStorage.setItem('sso_refresh_token', data.refreshToken)
-            }
-
-            if (data.user) {
-              userInfo.value = data.user
-              localStorage.setItem('sso_user_info', JSON.stringify(data.user))
-            }
-
-            // 同步成功后，重置手动登出标志（允许后续自动同步）
-            isManualLogout.value = false
-            localStorage.removeItem('sso_manual_logout')
-
-            console.log('✅ Vue3 已从后端同步登录状态:', data.user?.username)
-            console.log('Token:', data.token.substring(0, 20) + '...')
-          } else {
-            console.log('ℹ️ 没有可同步的登录状态:', data.message || '')
-          }
-        } else {
-          console.log('同步请求失败，状态码:', response.status)
+          // ... 处理同步逻辑
         }
       } catch (error) {
         console.log('同步登录状态失败:', error)
       }
+      */
     }
 
     // 立即尝试同步
@@ -306,8 +279,8 @@ export const useAuthStore = defineStore('auth', () => {
   // 登录
   const login = async (username: string, password: string): Promise<LoginResponse> => {
     try {
-      // 调用后端登录API（与uniapp使用相同的API地址）
-      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api'}/auth/login`, {
+      // 调用后端管理员登录API（用于 vue3-ts 后台管理，数据存储到 users-ht 集合）
+      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api'}/admin-auth/login`, {
         method: 'POST',
         credentials: 'include', // 重要：包含 Cookie（用于单点登录）
         headers: {
@@ -317,7 +290,9 @@ export const useAuthStore = defineStore('auth', () => {
       })
 
       if (!response.ok) {
-        throw new Error('登录失败')
+        // 尝试解析错误信息
+        const errorData = await response.json().catch(() => ({ message: '登录失败' }))
+        throw new Error(errorData.message || '登录失败')
       }
 
       const data: LoginResponse = await response.json()

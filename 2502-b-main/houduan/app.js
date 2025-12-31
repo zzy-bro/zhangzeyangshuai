@@ -8,6 +8,7 @@ const http = require('http');
 
 // 导入模型以确保它们被注册
 require('./models/User');
+require('./models/AdminUser'); // 管理员用户模型（用于 vue3-ts，映射到 users-ht 集合）
 require('./models/IdCardVerify');
 require('./models/VerificationCode');
 require('./models/TrackingEvent');
@@ -15,6 +16,7 @@ require('./models/TrackingEvent');
 const idcardRoutes = require('./routes/idcard');
 const chatRoutes = require('./routes/chat');
 const authRoutes = require('./routes/auth');
+const adminAuthRoutes = require('./routes/admin-auth'); // 管理员认证路由（用于 vue3-ts）
 const trackingRoutes = require('./routes/tracking');
 // 支付路由
 const payRoutes = require('./routes/pay');
@@ -193,8 +195,10 @@ app.get('/health', (req, res) => {
 app.use('/api/idcard', idcardRoutes);
 // 聊天相关路由
 app.use('/api/chat', chatRoutes);
-// 认证相关路由（登录、注册）
+// 认证相关路由（登录、注册）- 用于 uniapp，数据存储到 users 集合
 app.use('/api/auth', authRoutes);
+// 管理员认证相关路由（登录、注册）- 用于 vue3-ts 后台管理，数据存储到 users-ht 集合
+app.use('/api/admin-auth', adminAuthRoutes);
 // 埋点统计相关路由
 app.use('/api/tracking', trackingRoutes);
 // 支付相关路由
