@@ -38,6 +38,10 @@ import { RouterLink, RouterView } from 'vue-router'
           <span class="icon">❓</span>
           <span>帮助中心</span>
         </RouterLink>
+        <RouterLink to="/chat" class="nav-item" active-class="active">
+          <span class="icon">💬</span>
+          <span>在线咨询</span>
+        </RouterLink>
         <RouterLink to="/ai-analysis" class="nav-item" active-class="active">
           <span class="icon">📊</span>
           <span>AI数据分析</span>
@@ -49,6 +53,10 @@ import { RouterLink, RouterView } from 'vue-router'
         <RouterLink to="/human-body" class="nav-item" active-class="active">
           <span class="icon">👤</span>
           <span>3D人体模型</span>
+        </RouterLink>
+        <RouterLink to="/analytics" class="nav-item" active-class="active">
+          <span class="icon">📈</span>
+          <span>数据统计</span>
         </RouterLink>
       </nav>
 

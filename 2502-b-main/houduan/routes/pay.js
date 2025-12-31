@@ -1,0 +1,519 @@
+const express = require('express');
+const AlipaySdk = require('alipay-sdk').default;
+
+const router = express.Router();
+
+// ============= 最基础的沙箱支付配置 =============
+// 检查支付宝配置是否完整
+const hasAlipayConfig = process.env.ALIPAY_APP_ID && process.env.ALIPAY_APP_PRIVATE_KEY;
+
+// 只有在配置完整时才初始化 Alipay SDK
+let alipaySdk = null;
+if (hasAlipayConfig) {
+  try {
+    alipaySdk = new AlipaySdk({
+      appId: process.env.ALIPAY_APP_ID,
+      privateKey: process.env.ALIPAY_APP_PRIVATE_KEY,
+      signType: process.env.ALIPAY_SIGN_TYPE || 'RSA2',
+      gateway: process.env.ALIPAY_GATEWAY_URL || 'https://openapi.alipaydev.com/gateway.do',
+      alipayPublicKey: process.env.ALIPAY_PUBLIC_KEY,
+      charset: process.env.ALIPAY_CHARSET || 'utf-8',
+      timeout: 30000, // 30 秒，给支付宝服务器足够的响应时间
+    });
+    console.log('✅ 支付宝 SDK 初始化成功');
+  } catch (error) {
+    console.warn('⚠️  支付宝 SDK 初始化失败:', error.message);
+  }
+} else {
+  console.warn('⚠️  支付宝配置不完整，支付功能将不可用。请配置 ALIPAY_APP_ID 和 ALIPAY_APP_PRIVATE_KEY');
+}
+
+// 获取当前服务的基础地址（用于拼接回调地址）
+function getBaseUrl(req) {
+  const proto = req.headers['x-forwarded-proto'] || req.protocol;
+  const host = req.get('host');
+  return `${proto}://${host}`;
+}
+
+// 简单的 User-Agent 设备类型判断
+function isMobileDevice(req) {
+  const userAgent = req.headers['user-agent'] || '';
+  const mobileRegex = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile|mobile|CriOS/i;
+  return mobileRegex.test(userAgent);
+}
+
+// 从 SDK 抛出的错误中尽量提取可用的支付 URL（用于超时或 302 等场景）
+function extractPayUrlFromError(sdkError) {
+  if (!sdkError) return null;
+
+  // 调试：打印错误对象的关键字段
+  console.log('🔍 调试：尝试从错误对象提取URL，错误类型:', sdkError?.name);
+  
+  // 1. 优先查找完整的 URL（包含 gateway.do 和查询参数）
+  // 检查多个可能的位置
+  const possibleUrls = [
+    sdkError?.url,
+    sdkError?.requestUrl,
+    sdkError?.res?.url,
+    sdkError?.res?.requestUrl,
+    sdkError?.res?.requestUrls?.[0],
+    sdkError?.serverResult?.url,
+    sdkError?.serverResult?.requestUrl,
+    sdkError?.serverResult?.res?.url,
+    sdkError?.serverResult?.res?.requestUrl,
+    sdkError?.serverResult?.res?.requestUrls?.[0],
+    sdkError?.data?.url,
+    sdkError?.response?.url,
+  ];
+
+  for (const url of possibleUrls) {
+    if (url && typeof url === 'string' && url.includes('gateway.do')) {
+      // 确保是完整的URL（包含协议和查询参数）
+      if (url.startsWith('http') && url.includes('?')) {
+        console.log('✅ 从 possibleUrls 提取到完整URL');
+        return url;
+      }
+      // 如果不包含协议，补上
+      if (url.startsWith('/') || url.startsWith('gateway.do')) {
+        const base = process.env.ALIPAY_GATEWAY_URL?.replace('/gateway.do', '') || 'https://openapi.alipaydev.com';
+        const fullUrl = url.startsWith('/') ? `${base}${url}` : `${base}/${url}`;
+        if (fullUrl.includes('?')) {
+          console.log('✅ 从 possibleUrls 补全URL');
+          return fullUrl;
+        }
+      }
+    }
+  }
+
+  // 2. 如果有 302 Location 头（通常是完整的重定向URL）
+  const location =
+    sdkError?.location ||
+    sdkError?.serverResult?.headers?.location ||
+    sdkError?.serverResult?.res?.headers?.location ||
+    sdkError?.headers?.location ||
+    sdkError?.res?.headers?.location;
+  if (location && typeof location === 'string') {
+    // 如果location是完整URL，直接返回
+    if (location.startsWith('http') && location.includes('gateway.do')) {
+      console.log('✅ 从 Location 头提取到完整URL');
+      return location;
+    }
+    // 如果是相对路径，补全
+    if (location.includes('gateway.do')) {
+      const base = process.env.ALIPAY_GATEWAY_URL?.replace('/gateway.do', '') || 'https://openapi.alipaydev.com';
+      const fullUrl = location.startsWith('/') ? `${base}${location}` : `${base}/${location}`;
+      console.log('✅ 从 Location 头补全URL');
+      return fullUrl;
+    }
+  }
+
+  // 3. 尝试从错误消息中提取URL（有些SDK会把URL放在message里）
+  if (sdkError?.message && typeof sdkError.message === 'string') {
+    // 匹配完整的支付URL（包含查询参数）
+    const urlMatch = sdkError.message.match(/https?:\/\/[^\s\)]+gateway\.do[^\s\)]*/);
+    if (urlMatch && urlMatch[0]) {
+      console.log('✅ 从错误消息中提取到URL');
+      return urlMatch[0];
+    }
+  }
+
+  // 4. 尝试从错误对象的字符串表示中提取（JSON序列化后可能包含完整URL）
+  try {
+    const errorStr = JSON.stringify(sdkError);
+    const urlMatch = errorStr.match(/https?:\/\/[^"'\s]+gateway\.do[^"'\s]*/);
+    if (urlMatch && urlMatch[0]) {
+      console.log('✅ 从错误对象JSON中提取到URL');
+      return urlMatch[0];
+    }
+  } catch (e) {
+    // JSON序列化失败，忽略
+  }
+
+  // 5. 如果有 path（以 /gateway.do 开头），补上网关域名
+  const path =
+    sdkError.path ||
+    sdkError?.res?.path ||
+    sdkError?.serverResult?.path;
+  if (path && typeof path === 'string' && path.includes('gateway.do')) {
+    if (path.startsWith('http')) {
+      return path;
+    }
+    const base = process.env.ALIPAY_GATEWAY_URL?.replace('/gateway.do', '') || 'https://openapi.alipaydev.com';
+    const fullUrl = path.startsWith('/') ? `${base}${path}` : `${base}/${path}`;
+    console.log('⚠️ 从 path 补全URL（可能不完整）');
+    return fullUrl;
+  }
+
+  console.log('❌ 未能从错误对象中提取到完整URL');
+  return null;
+}
+
+/**
+ * 创建支付宝沙箱支付订单（基础版）
+ * 前端传入：
+ *  - amount: 金额（数字，如 50）
+ *  - subject: 订单标题（如：王医生就诊费用）
+ *  - appointmentId: 预约ID（可选，用于业务关联）
+ *  - isMobile: 是否为移动端（可选，前端可主动指定）
+ *
+ * 逻辑尽量简单：根据设备类型选择 wap.pay 或 page.pay，直接拿到 payUrl 返回给前端。
+ * 如果支付宝返回 302，我们从错误对象里提取 location 当成 payUrl 使用。
+ */
+// 为方便沙箱测试，这里不做登录校验
+router.post('/alipay/createOrder', async (req, res) => {
+  // 检查支付宝配置是否完整
+  if (!alipaySdk) {
+    return res.status(503).json({
+      success: false,
+      message: '支付宝支付功能未配置，请配置 ALIPAY_APP_ID 和 ALIPAY_APP_PRIVATE_KEY 环境变量'
+    });
+  }
+  
+  try {
+    const { amount, subject, appointmentId, isMobile } = req.body || {};
+
+    if (!amount || Number.isNaN(Number(amount))) {
+      return res.status(400).json({
+        success: false,
+        message: 'amount 金额必填且必须为数字',
+      });
+    }
+
+    const totalAmount = Number(amount).toFixed(2);
+    const outTradeNo = `APPT${Date.now()}${Math.floor(Math.random() * 10000)
+      .toString()
+      .padStart(4, '0')}`;
+
+    const baseUrl = getBaseUrl(req);
+    const notifyUrl = `${baseUrl}/api/pay/alipay/notify`;
+    const returnUrl = `${baseUrl}/api/pay/alipay/return`;
+
+    // 设备类型：前端传了就用前端的，否则用 UA 判断
+    const isMobileDevice_ = isMobile !== undefined ? isMobile : isMobileDevice(req);
+
+    let payUrl;
+    let payMethod;
+
+    if (isMobileDevice_) {
+      // 移动端：手机网站支付
+      console.log('📱 基础版：检测到移动设备，使用 alipay.trade.wap.pay');
+      payMethod = 'alipay.trade.wap.pay';
+
+      const bizContent = {
+        outTradeNo,
+        totalAmount,
+        subject: subject || '预约就诊费用',
+        body: appointmentId ? `appointmentId:${appointmentId}` : undefined,
+        quitUrl: returnUrl,
+      };
+
+      try {
+        // 优先使用 exec 方法配合 GET，直接返回 URL 而不是 HTML form
+        console.log('🔄 移动端：使用 exec 方法获取支付URL...');
+        payUrl = await alipaySdk.exec(
+          payMethod,
+          {
+            notify_url: notifyUrl,
+            return_url: returnUrl,
+            quit_url: returnUrl,
+            bizContent,
+          },
+          { method: 'GET' }
+        );
+        console.log('✅ 移动端支付URL生成成功（exec方法）');
+      } catch (execError) {
+        console.warn('⚠️ exec方法失败，尝试从错误中提取URL或使用pageExec...');
+        // 尝试从错误对象中提取完整URL
+        const fallbackUrl = extractPayUrlFromError(execError);
+        if (fallbackUrl && fallbackUrl.includes('gateway.do') && fallbackUrl.includes('?')) {
+          console.warn('✅ 从错误中提取到完整URL:', fallbackUrl.substring(0, 100) + '...');
+          payUrl = fallbackUrl;
+        } else {
+          // 如果提取不到，尝试使用 pageExec（返回HTML form，需要前端处理）
+          try {
+            console.log('🔄 尝试使用 pageExec 方法（返回HTML form）...');
+            const htmlForm = await alipaySdk.pageExec(payMethod, {
+              notify_url: notifyUrl,
+              return_url: returnUrl,
+              quit_url: returnUrl,
+              bizContent,
+            });
+            // 从 HTML form 中提取 action URL 和参数
+            const formMatch = htmlForm.match(/<form[^>]+action="([^"]+)"[^>]*>/i);
+            if (formMatch && formMatch[1]) {
+              // 提取所有 hidden input 的值
+              const inputs = htmlForm.match(/<input[^>]+type="hidden"[^>]*>/gi) || [];
+              const params = new URLSearchParams();
+              inputs.forEach(input => {
+                const nameMatch = input.match(/name="([^"]+)"/i);
+                const valueMatch = input.match(/value="([^"]*)"/i);
+                if (nameMatch && valueMatch) {
+                  params.append(nameMatch[1], valueMatch[1]);
+                }
+              });
+              const actionUrl = formMatch[1];
+              payUrl = actionUrl + (actionUrl.includes('?') ? '&' : '?') + params.toString();
+              console.log('✅ 从HTML form中提取到支付URL');
+            } else {
+              throw new Error('无法从HTML form中提取支付URL');
+            }
+          } catch (pageExecError) {
+            console.error('❌ pageExec方法也失败:', pageExecError?.message);
+            throw execError; // 抛出原始错误
+          }
+        }
+      }
+    } else {
+      // PC 端：电脑网站支付
+      console.log('💻 基础版：检测到 PC 设备，使用 alipay.trade.page.pay');
+      payMethod = 'alipay.trade.page.pay';
+
+      const bizContent = {
+        outTradeNo,
+        productCode: 'FAST_INSTANT_TRADE_PAY',
+        totalAmount,
+        subject: subject || '预约就诊费用',
+        body: appointmentId ? `appointmentId:${appointmentId}` : undefined,
+      };
+
+      try {
+        // 优先使用 exec 方法配合 GET，直接返回 URL 而不是 HTML form
+        console.log('🔄 PC端：使用 exec 方法获取支付URL...');
+        payUrl = await alipaySdk.exec(
+          payMethod,
+          {
+            notify_url: notifyUrl,
+            return_url: returnUrl,
+            bizContent,
+          },
+          { method: 'GET' }
+        );
+        console.log('✅ PC端支付URL生成成功（exec方法）');
+      } catch (execError) {
+        console.warn('⚠️ exec方法失败，尝试从错误中提取URL或使用pageExec...');
+        // 尝试从错误对象中提取完整URL
+        const fallbackUrl = extractPayUrlFromError(execError);
+        if (fallbackUrl && fallbackUrl.includes('gateway.do') && fallbackUrl.includes('?')) {
+          console.warn('✅ 从错误中提取到完整URL:', fallbackUrl.substring(0, 100) + '...');
+          payUrl = fallbackUrl;
+        } else {
+          // 如果提取不到，尝试使用 pageExec（返回HTML form，需要前端处理）
+          try {
+            console.log('🔄 尝试使用 pageExec 方法（返回HTML form）...');
+            const htmlForm = await alipaySdk.pageExec(payMethod, {
+              notify_url: notifyUrl,
+              return_url: returnUrl,
+              bizContent,
+            });
+            // 从 HTML form 中提取 action URL 和参数
+            const formMatch = htmlForm.match(/<form[^>]+action="([^"]+)"[^>]*>/i);
+            if (formMatch && formMatch[1]) {
+              // 提取所有 hidden input 的值
+              const inputs = htmlForm.match(/<input[^>]+type="hidden"[^>]*>/gi) || [];
+              const params = new URLSearchParams();
+              inputs.forEach(input => {
+                const nameMatch = input.match(/name="([^"]+)"/i);
+                const valueMatch = input.match(/value="([^"]*)"/i);
+                if (nameMatch && valueMatch) {
+                  params.append(nameMatch[1], valueMatch[1]);
+                }
+              });
+              const actionUrl = formMatch[1];
+              payUrl = actionUrl + (actionUrl.includes('?') ? '&' : '?') + params.toString();
+              console.log('✅ 从HTML form中提取到支付URL');
+            } else {
+              throw new Error('无法从HTML form中提取支付URL');
+            }
+          } catch (pageExecError) {
+            console.error('❌ pageExec方法也失败:', pageExecError?.message);
+            throw execError; // 抛出原始错误
+          }
+        }
+      }
+    }
+
+    // 验证 payUrl 是否完整
+    if (!payUrl || typeof payUrl !== 'string') {
+      console.error('❌ payUrl 为空或无效:', payUrl);
+      return res.status(500).json({
+        success: false,
+        message: '支付URL生成失败，请重试',
+        error: 'payUrl is empty or invalid',
+      });
+    }
+
+    // 检查 payUrl 是否包含必要的部分
+    if (!payUrl.includes('gateway.do')) {
+      console.error('❌ payUrl 不完整，缺少 gateway.do:', payUrl.substring(0, 200));
+      return res.status(500).json({
+        success: false,
+        message: '支付URL格式错误，请联系技术支持',
+        error: 'payUrl missing gateway.do',
+        payUrl: payUrl.substring(0, 100), // 返回部分URL用于调试
+      });
+    }
+
+    // 检查 payUrl 是否包含查询参数
+    if (!payUrl.includes('?')) {
+      console.error('❌ payUrl 不完整，缺少查询参数:', payUrl.substring(0, 200));
+      return res.status(500).json({
+        success: false,
+        message: '支付URL格式错误，请联系技术支持',
+        error: 'payUrl missing query parameters',
+        payUrl: payUrl.substring(0, 100), // 返回部分URL用于调试
+      });
+    }
+
+    // 记录完整的 payUrl（仅记录前200字符，避免日志过长）
+    console.log('✅ 支付URL验证通过，长度:', payUrl.length);
+    console.log('🔗 payUrl 前200字符:', payUrl.substring(0, 200));
+
+    return res.json({
+      success: true,
+      message: '创建支付订单成功',
+      payUrl,
+      outTradeNo,
+      payMethod,
+      isMobile: isMobileDevice_,
+    });
+  } catch (error) {
+    console.error('创建支付宝订单失败:', error);
+    return res.status(500).json({
+      success: false,
+      message: '创建支付宝订单失败',
+      error: error.message,
+    });
+  }
+});
+
+// 同步回跳：支付完成后跳转回前端“我的预约”页面
+router.get('/alipay/return', (req, res) => {
+  const frontendUrl =
+    process.env.FRONTEND_APPOINTMENTS_URL ||
+    'http://localhost:5174/#/pages/mine/appointments?from=alipay&status=success';
+
+  const { out_trade_no, trade_no } = req.query || {};
+
+  const redirectUrl = new URL(frontendUrl);
+  if (out_trade_no) redirectUrl.searchParams.set('out_trade_no', out_trade_no);
+  if (trade_no) redirectUrl.searchParams.set('trade_no', trade_no);
+  redirectUrl.searchParams.set('status', redirectUrl.searchParams.get('status') || 'success');
+
+  // 检测是否为移动设备，优化移动端显示
+  const isMobile = isMobileDevice(req);
+
+  res.send(`<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>支付成功，正在跳转...</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { 
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif; 
+      text-align: center; 
+      padding: ${isMobile ? '60px 20px' : '40px 16px'}; 
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+    .container {
+      background: #fff;
+      border-radius: ${isMobile ? '20px' : '12px'};
+      padding: ${isMobile ? '40px 30px' : '30px 24px'};
+      box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+      max-width: ${isMobile ? '90%' : '500px'};
+      width: 100%;
+    }
+    .success-icon {
+      font-size: ${isMobile ? '80px' : '60px'};
+      margin-bottom: ${isMobile ? '24px' : '16px'};
+    }
+    h2 { 
+      color: #2ecc71; 
+      margin-bottom: ${isMobile ? '20px' : '16px'}; 
+      font-size: ${isMobile ? '28px' : '24px'};
+      font-weight: 600;
+    }
+    p { 
+      color: #666; 
+      margin-bottom: ${isMobile ? '16px' : '8px'}; 
+      font-size: ${isMobile ? '16px' : '14px'};
+      line-height: 1.6;
+    }
+    .link { 
+      display: inline-block;
+      color: #3498db; 
+      text-decoration: none; 
+      padding: ${isMobile ? '12px 24px' : '8px 16px'};
+      border: 2px solid #3498db;
+      border-radius: ${isMobile ? '25px' : '6px'};
+      margin-top: ${isMobile ? '20px' : '12px'};
+      font-size: ${isMobile ? '16px' : '14px'};
+      transition: all 0.3s;
+    }
+    .link:hover {
+      background: #3498db;
+      color: #fff;
+    }
+    .loading {
+      display: inline-block;
+      width: 20px;
+      height: 20px;
+      border: 3px solid rgba(46, 204, 113, 0.3);
+      border-radius: 50%;
+      border-top-color: #2ecc71;
+      animation: spin 1s ease-in-out infinite;
+      margin-left: 10px;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="success-icon">✅</div>
+    <h2>支付成功（沙箱环境）</h2>
+    <p>正在返回应用的"我的预约"页面<span class="loading"></span></p>
+    <p style="font-size: ${isMobile ? '14px' : '12px'}; color: #999; margin-top: 20px;">
+      如果长时间没有跳转，请点击下面的按钮：
+    </p>
+    <a class="link" href="${redirectUrl.toString()}">返回我的预约</a>
+  </div>
+  <script>
+    // 移动端优化：立即跳转，减少等待时间
+    var redirectDelay = ${isMobile ? '500' : '800'};
+    setTimeout(function () {
+      window.location.href = ${JSON.stringify(redirectUrl.toString())};
+    }, redirectDelay);
+    
+    // 如果3秒后还没跳转，显示提示
+    setTimeout(function() {
+      var link = document.querySelector('.link');
+      if (link) {
+        link.style.display = 'inline-block';
+        link.style.background = '#3498db';
+        link.style.color = '#fff';
+      }
+    }, 3000);
+  </script>
+</body>
+</html>`);
+});
+
+// 异步通知（这里只做简单日志记录，未做签名校验，正式项目需要严格校验）
+router.post('/alipay/notify', express.urlencoded({ extended: false }), (req, res) => {
+  console.log('收到支付宝异步通知:', req.body);
+  // 按照支付宝文档，这里应该做：签名校验、订单状态更新等
+  // 为了演示，先直接返回 success
+  res.send('success');
+});
+
+module.exports = router;
+
+
