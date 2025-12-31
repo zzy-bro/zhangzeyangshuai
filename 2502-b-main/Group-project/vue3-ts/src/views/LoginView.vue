@@ -218,7 +218,7 @@ const handleRegister = async () => {
 
   loading.value = true
   try {
-    await post('/auth/register', {
+    await post('/admin-auth/register', {
       username: registerUsername.value,
       password: registerPassword.value,
     })

@@ -306,8 +306,8 @@ export const useAuthStore = defineStore('auth', () => {
   // 登录
   const login = async (username: string, password: string): Promise<LoginResponse> => {
     try {
-      // 调用后端登录API（与uniapp使用相同的API地址）
-      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api'}/auth/login`, {
+      // 调用后端管理员登录API（用于 vue3-ts 后台管理，数据存储到 users-ht 集合）
+      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api'}/admin-auth/login`, {
         method: 'POST',
         credentials: 'include', // 重要：包含 Cookie（用于单点登录）
         headers: {
