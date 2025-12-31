@@ -12,8 +12,9 @@ const userSchema = new mongoose.Schema({
   },
   email: {
     type: String,
-    required: true,
+    required: false,
     unique: true,
+    sparse: true, // 允许null值，但如果有值则必须唯一
     trim: true,
     lowercase: true,
     match: [/^\S+@\S+\.\S+$/, '请输入有效的邮箱地址']
@@ -27,7 +28,7 @@ const userSchema = new mongoose.Schema({
   role: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Role',
-    required: true
+    required: false
   },
   status: {
     type: String,
@@ -36,6 +37,36 @@ const userSchema = new mongoose.Schema({
   },
   lastLogin: {
     type: Date
+  },
+  // 账号设置 / 个人资料字段
+  avatarUrl: {
+    type: String
+  },
+  nickname: {
+    type: String,
+    trim: true
+  },
+  gender: {
+    type: String,
+    enum: ['男', '女', '保密'],
+    default: '保密'
+  },
+  phone: {
+    type: String,
+    trim: true
+  },
+  authStatus: {
+    type: String,
+    enum: ['未认证', '已认证'],
+    default: '未认证'
+  },
+  realname: {
+    type: String,
+    trim: true
+  },
+  idCard: {
+    type: String,
+    trim: true
   }
 }, {
   timestamps: true
@@ -72,5 +103,6 @@ userSchema.methods.toJSON = function() {
   return userObject;
 };
 
+// 使用默认的 `users` 集合来存储用户信息
+// Mongoose 会自动将模型名 'User' 转换为复数形式 'users' 作为集合名
 module.exports = mongoose.model('User', userSchema);
-

@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 
+const router = useRouter()
 
 // 暗色模式状态
 const isDark = ref(false)
@@ -62,8 +65,10 @@ onUnmounted(() => {
 const handleMenuClick = (action: string) => {
   showUserMenu.value = false
   if (action === 'logout') {
-    // 退出功能已移除
-    console.log('退出功能已移除')
+    // 退出登录
+    const authStore = useAuthStore()
+    authStore.logout()
+    router.push('/login')
   } else if (action === 'settings') {
     // 这里可以添加跳转到设置页面的逻辑
     console.log('打开设置')

@@ -4,15 +4,27 @@ require('dotenv').config();
 const express = require('express');
 const mongoose = require('mongoose');
 const path = require('path');
+const http = require('http');
 
 // 导入模型以确保它们被注册
 require('./models/User');
+require('./models/AdminUser'); // 管理员用户模型（用于 vue3-ts，映射到 users-ht 集合）
 require('./models/IdCardVerify');
+require('./models/VerificationCode');
+require('./models/TrackingEvent');
 
 const idcardRoutes = require('./routes/idcard');
+const chatRoutes = require('./routes/chat');
+const authRoutes = require('./routes/auth');
+const adminAuthRoutes = require('./routes/admin-auth'); // 管理员认证路由（用于 vue3-ts）
+const trackingRoutes = require('./routes/tracking');
+// 支付路由（如果需要可以取消注释并安装 alipay-sdk）
+// const payRoutes = require('./routes/pay');
 
 // 创建Express应用
 const app = express();
+// 创建 HTTP 服务器（用于 Socket.IO）
+const server = http.createServer(app);
 // 从环境变量获取端口，默认使用8001端口以避免冲突
 const port = process.env.PORT || 3000;
 
@@ -25,11 +37,25 @@ app.use((req, res, next) => {
   next();
 });
 
-// 解决CORS跨域问题
+// 解决CORS跨域问题（支持携带 Cookie / 凭证）
 app.use((req, res, next) => {
-  res.setHeader('Access-Control-Allow-Origin', '*'); // 允许所有来源，生产环境中应该限制为特定域名
+  const origin = req.headers.origin;
+
+  // 允许的前端地址（根据实际情况补充/修改）
+  const allowedOrigins = [
+    'http://localhost:5174', // Vue3 管理端
+    'http://localhost:5173', // uniapp H5 端（如有需要）
+  ];
+
+  if (origin && allowedOrigins.includes(origin)) {
+    // 不能在带 credentials 的情况下使用 '*'，必须回显具体 origin
+    res.setHeader('Access-Control-Allow-Origin', origin);
+  }
+
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  // 允许携带 Cookie / 凭证
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
   
   // 处理预检请求
   if (req.method === 'OPTIONS') {
@@ -171,6 +197,16 @@ app.get('/health', (req, res) => {
 
 // 身份证实名认证
 app.use('/api/idcard', idcardRoutes);
+// 聊天相关路由
+app.use('/api/chat', chatRoutes);
+// 认证相关路由（登录、注册）- 用于 uniapp，数据存储到 users 集合
+app.use('/api/auth', authRoutes);
+// 管理员认证相关路由（登录、注册）- 用于 vue3-ts 后台管理，数据存储到 users-ht 集合
+app.use('/api/admin-auth', adminAuthRoutes);
+// 埋点统计相关路由
+app.use('/api/tracking', trackingRoutes);
+// 支付相关路由（如果需要可以取消注释并安装 alipay-sdk）
+// app.use('/api/pay', payRoutes);
 
 // 删除测试数据路由 - 删除所有测试数据
 app.delete('/data', async (req, res) => {
@@ -364,8 +400,16 @@ app.use((req, res) => {
   });
 });
 
+// 初始化 Socket.IO
+const { initSocketIO } = require('./socket');
+const io = initSocketIO(server);
+
 // 启动服务器，使用配置的端口
-app.listen(port, () => {
+server.listen(port, () => {
   console.log(`🚀 服务器运行在 http://localhost:${port}`);
   console.log(`📊 健康检查: http://localhost:${port}/health`);
+  console.log(`🔌 Socket.IO 服务已启动`);
 });
+
+// 导出 io 实例供其他模块使用
+module.exports = { app, server, io };

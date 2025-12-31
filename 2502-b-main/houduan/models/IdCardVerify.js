@@ -40,6 +40,23 @@ const idCardVerifySchema = new mongoose.Schema(
     failReason: {
       type: String,
     },
+    // 身份证正面图片ID
+    frontImageId: {
+      type: String,
+    },
+    // 身份证反面图片ID
+    backImageId: {
+      type: String,
+    },
+    // OCR识别结果
+    ocrResult: {
+      type: mongoose.Schema.Types.Mixed,
+    },
+    // 图片验证是否通过
+    imageVerified: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,

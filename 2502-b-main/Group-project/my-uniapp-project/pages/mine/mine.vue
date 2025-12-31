@@ -6,8 +6,8 @@
           <image :src="avatarUrl || defaultAvatar" mode="aspectFill" class="avatar-img w-full h-full" />
         </view>
         <view class="user-info flex-1 ml-[20rpx] text-white">
-          <view class="phone text-[32rpx] font-bold">{{ displayPhone }}</view>
-          <view class="role-tag inline-flex items-center justify-center mt-[6rpx] px-[14rpx] py-[6rpx] rounded-full bg-white/20 text-[22rpx]">{{ nickname || '管理员' }}</view>
+          <view class="phone text-[32rpx] font-bold">{{ displayName }}</view>
+          <view class="role-tag inline-flex items-center justify-center mt-[6rpx] px-[14rpx] py-[6rpx] rounded-full bg-white/20 text-[22rpx]">普通用户</view>
         </view>
         <view class="actions flex gap-[18rpx]">
           <view class="action-icon flex items-center justify-center" @click="goSettings">
@@ -103,6 +103,7 @@ export default {
       defaultAvatar: 'https://dummyimage.com/200x200/4a90e2/ffffff&text=Avatar',
       avatarUrl: '',
       nickname: '',
+      username: '',
       phone: '158****1234',
       theme: getCurrentTheme()
     };
@@ -110,20 +111,55 @@ export default {
   computed: {
     displayPhone() {
       return this.phone ? this.phone.replace(/(\d{3})\d{4}(\d{4})/, '$1****$2') : '未绑定';
+    },
+    // 在“我的”页面优先显示用户名，其次显示已绑定的手机号
+    displayName() {
+      if (this.username) {
+        return this.username;
+      }
+      if (this.phone) {
+        return this.displayPhone;
+      }
+      return '未登录';
     }
   },
   onShow() {
     let profile = {};
+    let userInfo = {};
+
+    const app = getApp && getApp();
+
     try {
-      const cached = uni.getStorageSync('userProfile');
-      if (cached) profile = cached;
-    } catch (e) {}
-    if (!profile || Object.keys(profile).length === 0) {
-      const app = getApp && getApp();
-      profile = (app && app.globalData && app.globalData.userProfile) || {};
+      // 当前登录用户信息
+      userInfo = (app && app.globalData && app.globalData.userInfo) || uni.getStorageSync('userInfo') || {};
+
+      const userId =
+        (userInfo && (userInfo.id || userInfo._id || userInfo.userId || userInfo.username)) ||
+        uni.getStorageSync('currentUserId') ||
+        null;
+
+      // 按用户ID读取资料
+      const allProfiles = uni.getStorageSync('userProfilesById') || {};
+      if (userId && allProfiles[userId]) {
+        profile = allProfiles[userId];
+      } else {
+        // 兼容旧逻辑：读取单一 userProfile
+        const cachedProfile = uni.getStorageSync('userProfile');
+        if (cachedProfile && Object.keys(cachedProfile).length > 0) {
+          profile = cachedProfile;
+        } else if (app && app.globalData && app.globalData.userProfile) {
+          profile = app.globalData.userProfile;
+        }
+      }
+    } catch (e) {
+      profile = {};
+      userInfo = {};
     }
+
     this.avatarUrl = profile.avatarUrl || this.defaultAvatar;
-    this.nickname = profile.nickname || this.nickname;
+    // 优先使用登录返回的 username 作为昵称与展示名称
+    this.username = userInfo.username || this.username;
+    this.nickname = profile.nickname || userInfo.username || this.nickname;
     this.phone = profile.phone || this.phone;
     
     // 监听主题变更
