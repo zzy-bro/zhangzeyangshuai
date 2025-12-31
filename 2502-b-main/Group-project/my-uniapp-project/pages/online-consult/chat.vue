@@ -122,7 +122,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import {
   connectSocket,
   disconnectSocket,
@@ -131,6 +131,7 @@ import {
   offMessage,
   isSocketConnected as checkSocketConnected
 } from '@/utils/socket.js'
+import { saveConsultation } from '@/utils/consultationStorage.js'
 
 interface PatientInfo {
   name: string
@@ -165,9 +166,50 @@ const doctorId = ref('doctor_001') // 医生ID，实际应该从路由参数或�
 const socketConnected = ref(false)
 // 存储当前患者ID（用于消息过滤）
 let currentPatientId: string | null = null
+// 存储当前咨询记录ID
+let currentConsultationId: string | null = null
 
 function getCurrentPatientId(): string | null {
   return currentPatientId
+}
+
+/**
+ * 保存咨询记录到本地存储
+ */
+function saveCurrentConsultation() {
+  try {
+    const consultationData = {
+      id: currentConsultationId, // 如果存在则更新，否则创建新记录
+      patientInfo: {
+        name: patientInfo.value.name,
+        gender: patientInfo.value.gender,
+        age: patientInfo.value.age
+      },
+      symptomDescription: symptomDescription.value,
+      symptomImages: symptomImages.value.map((img: any) => ({
+        path: img.path,
+        thumb: img.thumb || img.path,
+        type: img.type || 'image'
+      })),
+      messages: messages.value.map(msg => ({
+        id: msg.id,
+        content: msg.content,
+        type: msg.type,
+        isMe: msg.isMe,
+        timestamp: msg.timestamp
+      })),
+      doctorId: doctorId.value,
+      patientId: currentPatientId
+    }
+    
+    const savedId = saveConsultation(consultationData)
+    if (!currentConsultationId) {
+      currentConsultationId = savedId
+    }
+    console.log('✅ 咨询记录已保存:', savedId)
+  } catch (error) {
+    console.error('❌ 保存咨询记录失败:', error)
+  }
 }
 
 onMounted(async () => {
@@ -176,6 +218,11 @@ onMounted(async () => {
   const app = getApp()
   if (app.globalData && app.globalData.consultData) {
     const consultData = app.globalData.consultData
+    // 设置咨询记录ID（如果存在，说明是恢复之前的咨询）
+    if (consultData.consultationId) {
+      currentConsultationId = consultData.consultationId
+    }
+    
     // 设置病情描述
     if (consultData.description) {
       symptomDescription.value = consultData.description
@@ -196,13 +243,39 @@ onMounted(async () => {
         type: file.type || 'image'
       }))
     }
+    
+    // 恢复之前的消息（如果是继续之前的咨询）
+    if (consultData.messages && consultData.messages.length > 0) {
+      messages.value = consultData.messages.map((msg: any) => ({
+        id: msg.id,
+        content: msg.content,
+        type: msg.type || 'text',
+        isMe: msg.isMe,
+        timestamp: msg.timestamp
+      }))
+      
+      // 滚动到底部显示最新消息
+      nextTick(() => {
+        scrollToBottom()
+      })
+    }
   }
 
   // 初始化 Socket.IO 服务
   await initSocketService()
 })
 
+// 监听消息变化，自动保存
+watch(messages, () => {
+  // 当有消息时自动保存
+  if (messages.value.length > 0) {
+    saveCurrentConsultation()
+  }
+}, { deep: true })
+
 onUnmounted(() => {
+  // 保存咨询记录
+  saveCurrentConsultation()
   // 断开 Socket.IO 连接
   offMessage()
   disconnectSocket()
@@ -237,6 +310,9 @@ async function initSocketService() {
     
     // 连接成功后，自动发送咨询信息给医生
     await sendConsultInfoToDoctor()
+    
+    // 初始化保存咨询记录
+    saveCurrentConsultation()
     
     uni.hideLoading()
     uni.showToast({

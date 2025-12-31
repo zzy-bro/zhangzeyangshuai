@@ -4,8 +4,10 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 
-// 导入管理员用户模型（映射到 users-ht 集合）
-const AdminUser = mongoose.model('AdminUser');
+// 获取管理员用户模型（延迟获取，确保模型已注册）
+const getAdminUser = () => {
+  return mongoose.model('AdminUser');
+};
 
 // 注册路由（用于 vue3-ts 后台管理）
 router.post('/register', async (req, res) => {
@@ -43,7 +45,7 @@ router.post('/register', async (req, res) => {
     const escapedUsername = trimmedUsername.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const queryCondition = { username: { $regex: new RegExp(`^${escapedUsername}$`, 'i') } };
     
-    const existingUser = await AdminUser.findOne(queryCondition);
+    const existingUser = await getAdminUser().findOne(queryCondition);
     
     if (existingUser) {
       return res.status(400).json({
@@ -53,7 +55,7 @@ router.post('/register', async (req, res) => {
     }
     
     // 创建新用户（去除用户名空格）
-    const newUser = new AdminUser({
+    const newUser = new (getAdminUser())({
       username: trimmedUsername,
       password,
       status: 'active'
@@ -129,7 +131,7 @@ router.post('/login', async (req, res) => {
     }
     
     // 查找用户
-    const user = await AdminUser.findOne(query).select('+password');
+    const user = await getAdminUser().findOne(query).select('+password');
     if (!user) {
       return res.status(401).json({
         success: false,
@@ -205,7 +207,7 @@ router.get('/me', authenticate, async (req, res) => {
       });
     }
     
-    const user = await AdminUser.findById(req.user.id);
+    const user = await getAdminUser().findById(req.user.id);
     if (!user) {
       return res.status(404).json({
         success: false,
