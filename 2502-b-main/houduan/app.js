@@ -25,8 +25,9 @@ const server = http.createServer(app);
 // 从环境变量获取端口，默认使用8001端口以避免冲突
 const port = process.env.PORT || 3000;
 
-// 中间件
-app.use(express.json());
+// 中间件 - 增加请求体大小限制以支持大图片上传（50MB）
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
 // 请求日志中间件
 app.use((req, res, next) => {
@@ -34,12 +35,20 @@ app.use((req, res, next) => {
   next();
 });
 
-// 解决CORS跨域问题
+// 解决CORS跨域问题 - 必须在所有路由之前
 app.use((req, res, next) => {
-  res.setHeader('Access-Control-Allow-Origin', '*'); // 允许所有来源，生产环境中应该限制为特定域名
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  // 允许的来源（开发环境允许所有，生产环境应该限制）
+  const allowedOrigins = ['http://localhost:5173', 'http://localhost:5174', 'http://localhost:3000'];
+  const origin = req.headers.origin;
+  
+  if (allowedOrigins.includes(origin) || !origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin || '*');
+  }
+  
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
   res.setHeader('Access-Control-Allow-Credentials', 'true');
+  res.setHeader('Access-Control-Max-Age', '86400'); // 24小时
   
   // 处理预检请求
   if (req.method === 'OPTIONS') {

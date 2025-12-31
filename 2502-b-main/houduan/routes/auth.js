@@ -170,7 +170,15 @@ router.post('/login', async (req, res) => {
         username: user.username,
         email: user.email,
         status: user.status,
-        lastLogin: user.lastLogin
+        lastLogin: user.lastLogin,
+        // 返回用户资料字段（如果存在）
+        avatarUrl: user.avatarUrl,
+        nickname: user.nickname,
+        gender: user.gender,
+        phone: user.phone,
+        authStatus: user.authStatus,
+        realname: user.realname,
+        idCard: user.idCard
       }
     });
   } catch (error) {
@@ -253,15 +261,65 @@ router.put('/me', authenticate, async (req, res) => {
     const { avatarUrl, nickname, gender, phone } = req.body;
 
     const update = {};
-    if (typeof avatarUrl === 'string') update.avatarUrl = avatarUrl;
-    if (typeof nickname === 'string') update.nickname = nickname.trim();
-    if (typeof gender === 'string') update.gender = gender;
-    if (typeof phone === 'string') update.phone = phone.trim();
+    // 允许空字符串，明确处理所有情况
+    if (avatarUrl !== undefined) {
+      // 即使是空字符串也要更新（允许清空头像）
+      update.avatarUrl = typeof avatarUrl === 'string' ? avatarUrl : String(avatarUrl);
+    }
+    if (nickname !== undefined) {
+      // 即使是空字符串也要更新
+      update.nickname = typeof nickname === 'string' ? nickname.trim() : String(nickname).trim();
+    }
+    if (gender !== undefined) {
+      // 性别必须有值，不能为空
+      if (gender && typeof gender === 'string') {
+        update.gender = gender;
+      }
+    }
+    if (phone !== undefined) {
+      // 即使是空字符串也要更新（允许清空手机号）
+      update.phone = typeof phone === 'string' ? phone.trim() : String(phone).trim();
+    }
+
+    // 记录更新日志
+    console.log('📝 更新用户资料:', {
+      userId: req.user.id,
+      updateFields: Object.keys(update),
+      updateData: update
+    });
+
+    // 如果没有要更新的字段，直接返回当前用户信息
+    if (Object.keys(update).length === 0) {
+      const user = await User.findById(req.user.id);
+      if (!user) {
+        return res.status(404).json({
+          success: false,
+          message: '用户不存在'
+        });
+      }
+      return res.json({
+        success: true,
+        message: '无需更新',
+        data: {
+          id: user._id,
+          username: user.username,
+          email: user.email,
+          status: user.status,
+          avatarUrl: user.avatarUrl,
+          nickname: user.nickname,
+          gender: user.gender,
+          phone: user.phone,
+          authStatus: user.authStatus,
+          realname: user.realname,
+          idCard: user.idCard
+        }
+      });
+    }
 
     const user = await User.findByIdAndUpdate(
       req.user.id,
       { $set: update },
-      { new: true }
+      { new: true, runValidators: false } // 不运行验证器，允许更新任意字段
     );
 
     if (!user) {
@@ -270,6 +328,15 @@ router.put('/me', authenticate, async (req, res) => {
         message: '用户不存在'
       });
     }
+
+    console.log('✅ 用户资料更新成功:', {
+      userId: user._id,
+      updatedFields: Object.keys(update),
+      avatarUrl: user.avatarUrl ? '已设置' : '未设置',
+      nickname: user.nickname || '未设置',
+      gender: user.gender || '未设置',
+      phone: user.phone || '未设置'
+    });
 
     res.json({
       success: true,

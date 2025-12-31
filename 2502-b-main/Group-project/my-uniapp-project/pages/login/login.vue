@@ -366,13 +366,13 @@ const handleAccountLogin = async () => {
         // 统一保存为对象，方便后续直接读取
         uni.setStorageSync('userInfo', res.data)
 
-        // 以用户ID（或用户名）作为 key，实现“每个用户一份资料”
+        // 以用户ID（或用户名）作为 key，实现"每个用户一份资料"
         const userId = res.data.id || res.data._id || res.data.userId || res.data.username
         try {
           // 读取现有的所有用户资料映射
           const allProfiles = uni.getStorageSync('userProfilesById') || {}
 
-          // 取出当前用户已有资料，没有则初始化默认资料
+          // 优先使用后端返回的数据库数据，其次使用本地缓存，最后用默认值
           let profile = allProfiles[userId] || {
             avatarUrl: 'https://dummyimage.com/200x200/4a90e2/ffffff&text=Avatar',
             nickname: res.data.username || '用户昵称',
@@ -381,6 +381,29 @@ const handleAccountLogin = async () => {
             authStatus: '未认证',
             realname: '',
             idCard: ''
+          }
+
+          // 用后端返回的数据库数据更新本地资料（数据库数据优先）
+          if (res.data.avatarUrl !== undefined && res.data.avatarUrl !== null) {
+            profile.avatarUrl = res.data.avatarUrl || profile.avatarUrl || 'https://dummyimage.com/200x200/4a90e2/ffffff&text=Avatar'
+          }
+          if (res.data.nickname !== undefined && res.data.nickname !== null) {
+            profile.nickname = res.data.nickname || profile.nickname || res.data.username || '用户昵称'
+          }
+          if (res.data.gender !== undefined && res.data.gender !== null) {
+            profile.gender = res.data.gender || profile.gender || '保密'
+          }
+          if (res.data.phone !== undefined && res.data.phone !== null) {
+            profile.phone = res.data.phone || profile.phone || ''
+          }
+          if (res.data.authStatus !== undefined && res.data.authStatus !== null) {
+            profile.authStatus = res.data.authStatus || profile.authStatus || '未认证'
+          }
+          if (res.data.realname !== undefined && res.data.realname !== null) {
+            profile.realname = res.data.realname || profile.realname || ''
+          }
+          if (res.data.idCard !== undefined && res.data.idCard !== null) {
+            profile.idCard = res.data.idCard || profile.idCard || ''
           }
 
           // 确保昵称至少是当前用户名
@@ -402,6 +425,14 @@ const handleAccountLogin = async () => {
 
           // 兼容旧逻辑：同时保留一份当前用户的 userProfile
           uni.setStorageSync('userProfile', profile)
+
+          console.log('✅ 登录成功，已同步用户资料:', {
+            userId,
+            avatarUrl: profile.avatarUrl ? '已设置' : '未设置',
+            nickname: profile.nickname,
+            gender: profile.gender,
+            phone: profile.phone || '未设置'
+          })
         } catch (e) {
           console.warn('同步登录用户信息到全局失败:', e)
         }
