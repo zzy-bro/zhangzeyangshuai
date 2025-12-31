@@ -347,14 +347,27 @@ const handleAccountLogin = async () => {
   loading.value = true
   
   try {
+    // 去除用户名和密码的前后空格
+    const trimmedUsername = accountForm.value.username ? accountForm.value.username.trim() : '';
+    const trimmedPassword = accountForm.value.password ? accountForm.value.password.trim() : '';
+    
+    console.log('📤 发送登录请求:', {
+      username: trimmedUsername ? `${trimmedUsername.substring(0, 3)}***` : '(空)',
+      passwordLength: trimmedPassword.length,
+      hasUsername: !!trimmedUsername,
+      hasPassword: !!trimmedPassword
+    });
+    
     const res = await request({
       url: '/auth/login',
       method: 'POST',
       data: {
-        username: accountForm.value.username,
-        password: accountForm.value.password
+        username: trimmedUsername,
+        password: trimmedPassword
       },
-      needAuth: false
+      needAuth: false,
+      showLoading: true,
+      showError: false // 手动处理错误提示
     })
     
     if (res.success && res.token) {
@@ -471,7 +484,26 @@ const handleAccountLogin = async () => {
     }
   } catch (error) {
     console.error('登录失败:', error)
-    const errorMsg = error.message || error.msg || '登录失败，请检查网络连接'
+    // 处理不同类型的错误
+    let errorMsg = '登录失败，请检查网络连接'
+    
+    if (error.message) {
+      errorMsg = error.message
+    } else if (error.msg) {
+      errorMsg = error.msg
+    } else if (error.errMsg) {
+      // uni.request 的 fail 错误
+      if (error.errMsg.includes('timeout')) {
+        errorMsg = '请求超时，请检查网络连接'
+      } else if (error.errMsg.includes('fail')) {
+        errorMsg = '网络请求失败，请检查后端服务是否正常运行（http://localhost:3000）'
+      } else {
+        errorMsg = error.errMsg
+      }
+    } else if (typeof error === 'string') {
+      errorMsg = error
+    }
+    
     errorMessage.value = errorMsg
     uni.showToast({
       title: errorMsg,

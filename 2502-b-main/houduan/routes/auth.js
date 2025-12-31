@@ -146,8 +146,16 @@ router.post('/login', async (req, res) => {
   try {
     const { username, email, password } = req.body;
     
+    console.log('\n========== 登录请求开始 ==========');
+    console.log('📥 收到登录请求:', {
+      username: username ? `${username.substring(0, 3)}***` : undefined,
+      email: email ? `${email.substring(0, 3)}***` : undefined,
+      hasPassword: !!password
+    });
+    
     // 验证输入
     if (!password) {
+      console.log('❌ 密码为空');
       return res.status(400).json({
         success: false,
         message: '密码是必填项'
@@ -156,6 +164,7 @@ router.post('/login', async (req, res) => {
     
     // 用户名或邮箱至少需要一个
     if (!username && !email) {
+      console.log('❌ 用户名和邮箱都为空');
       return res.status(400).json({
         success: false,
         message: '请输入用户名或邮箱'
@@ -163,82 +172,197 @@ router.post('/login', async (req, res) => {
     }
     
     // 构建查询条件：支持用户名或邮箱登录
+    // 用户名去除空格，不区分大小写查询
     const query = {};
     if (username) {
-      query.username = username;
+      const trimmedUsername = username.trim();
+      // 先尝试精确匹配（更快）
+      // 如果精确匹配失败，再使用不区分大小写的正则查询
+      console.log('🔍 查询用户名:', trimmedUsername);
+      console.log('🔍 先尝试精确匹配...');
+      
+      // 先尝试精确匹配
+      let user = await User.findOne({ username: trimmedUsername }).select('+password');
+      
+      // 如果精确匹配失败，尝试不区分大小写查询
+      if (!user) {
+        console.log('🔍 精确匹配失败，尝试不区分大小写查询...');
+        const escapedUsername = trimmedUsername.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const regexQuery = { username: { $regex: new RegExp(`^${escapedUsername}$`, 'i') } };
+        console.log('🔍 正则查询条件:', `^${escapedUsername}$`);
+        user = await User.findOne(regexQuery).select('+password');
+      }
+      
+      // 如果还是没找到，直接返回
+      if (!user) {
+        console.log('❌ 用户不存在（精确匹配和不区分大小写查询都失败）');
+        console.log('========== 登录请求结束（用户不存在）==========\n');
+        return res.status(401).json({
+          success: false,
+          message: '用户名或密码不正确'
+        });
+      }
+      
+      // 找到用户，继续后续验证
+      console.log('✅ 找到用户:', {
+        id: user._id,
+        username: user.username,
+        status: user.status,
+        hasPassword: !!user.password
+      });
+      
+      // 检查用户状态
+      if (user.status !== 'active') {
+        console.log('❌ 用户状态异常:', user.status);
+        console.log('========== 登录请求结束（用户状态异常）==========\n');
+        return res.status(401).json({
+          success: false,
+          message: '用户账号已被禁用'
+        });
+      }
+      
+      // 验证密码
+      console.log('🔐 开始验证密码...');
+      const isMatch = await user.comparePassword(password);
+      if (!isMatch) {
+        console.log('❌ 密码验证失败');
+        console.log('========== 登录请求结束（密码错误）==========\n');
+        return res.status(401).json({
+          success: false,
+          message: '用户名或密码不正确'
+        });
+      }
+      
+      console.log('✅ 密码验证成功');
+      
+      // 更新最后登录时间
+      user.lastLogin = Date.now();
+      await user.save();
+      
+      // 生成JWT token
+      const token = jwt.sign(
+        {
+          userId: user._id
+        },
+        process.env.JWT_SECRET || 'your-secret-key',
+        { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
+      );
+      
+      console.log('✅ 登录成功，生成token');
+      console.log('========== 登录请求结束（成功）==========\n');
+      
+      // 返回用户信息
+      res.json({
+        success: true,
+        message: '登录成功！',
+        token,
+        data: {
+          id: user._id,
+          username: user.username,
+          email: user.email,
+          status: user.status,
+          lastLogin: user.lastLogin,
+          // 返回用户资料字段（如果存在）
+          avatarUrl: user.avatarUrl,
+          nickname: user.nickname,
+          gender: user.gender,
+          phone: user.phone,
+          authStatus: user.authStatus,
+          realname: user.realname,
+          idCard: user.idCard
+        }
+      });
+      return;
     } else if (email) {
-      query.email = email;
-    }
-    
-    // 查找用户
-    const user = await User.findOne(query).select('+password');
-    if (!user) {
-      return res.status(401).json({
-        success: false,
-        message: '用户名或密码不正确'
-      });
-    }
-    
-    // 检查用户状态
-    if (user.status !== 'active') {
-      return res.status(401).json({
-        success: false,
-        message: '用户账号已被禁用'
-      });
-    }
-    
-    // 验证密码
-    const isMatch = await user.comparePassword(password);
-    if (!isMatch) {
-      return res.status(401).json({
-        success: false,
-        message: '用户名或密码不正确'
-      });
-    }
-    
-    // 更新最后登录时间
-    user.lastLogin = Date.now();
-    await user.save();
-    
-    // 生成JWT token
-    const token = jwt.sign(
-      {
-        userId: user._id
-      },
-      process.env.JWT_SECRET || 'your-secret-key',
-      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
-    );
-    
-    // 为了兼容 vue3-ts 前端的 auth store，这里同时返回 data 和 user 两个字段
-    const userPayload = {
-      id: user._id,
-      username: user.username,
-      email: user.email,
-      status: user.status,
-      lastLogin: user.lastLogin
-    };
-
-    res.json({
-      success: true,
-      message: '登录成功！',
-      token,
-      data: {
+      // 邮箱登录
+      const trimmedEmail = email.trim().toLowerCase();
+      console.log('🔍 查询邮箱:', trimmedEmail);
+      
+      const user = await User.findOne({ email: trimmedEmail }).select('+password');
+      if (!user) {
+        console.log('❌ 用户不存在（邮箱登录）');
+        console.log('========== 登录请求结束（用户不存在）==========\n');
+        return res.status(401).json({
+          success: false,
+          message: '用户名或密码不正确'
+        });
+      }
+      
+      console.log('✅ 找到用户:', {
         id: user._id,
         username: user.username,
         email: user.email,
         status: user.status,
-        lastLogin: user.lastLogin,
-        // 返回用户资料字段（如果存在）
-        avatarUrl: user.avatarUrl,
-        nickname: user.nickname,
-        gender: user.gender,
-        phone: user.phone,
-        authStatus: user.authStatus,
-        realname: user.realname,
-        idCard: user.idCard
+        hasPassword: !!user.password
+      });
+      
+      // 检查用户状态
+      if (user.status !== 'active') {
+        console.log('❌ 用户状态异常:', user.status);
+        console.log('========== 登录请求结束（用户状态异常）==========\n');
+        return res.status(401).json({
+          success: false,
+          message: '用户账号已被禁用'
+        });
       }
-    });
+      
+      // 验证密码
+      console.log('🔐 开始验证密码...');
+      const isMatch = await user.comparePassword(password);
+      if (!isMatch) {
+        console.log('❌ 密码验证失败');
+        console.log('========== 登录请求结束（密码错误）==========\n');
+        return res.status(401).json({
+          success: false,
+          message: '用户名或密码不正确'
+        });
+      }
+      
+      console.log('✅ 密码验证成功');
+      
+      // 更新最后登录时间
+      user.lastLogin = Date.now();
+      await user.save();
+      
+      // 生成JWT token
+      const token = jwt.sign(
+        {
+          userId: user._id
+        },
+        process.env.JWT_SECRET || 'your-secret-key',
+        { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
+      );
+      
+      console.log('✅ 登录成功，生成token');
+      console.log('========== 登录请求结束（成功）==========\n');
+      
+      // 返回用户信息
+      res.json({
+        success: true,
+        message: '登录成功！',
+        token,
+        data: {
+          id: user._id,
+          username: user.username,
+          email: user.email,
+          status: user.status,
+          lastLogin: user.lastLogin,
+          // 返回用户资料字段（如果存在）
+          avatarUrl: user.avatarUrl,
+          nickname: user.nickname,
+          gender: user.gender,
+          phone: user.phone,
+          authStatus: user.authStatus,
+          realname: user.realname,
+          idCard: user.idCard
+        }
+      });
+      return;
+    }
   } catch (error) {
+    console.error('❌ 登录接口发生错误:', error);
+    console.error('错误详情:', error.message);
+    console.log('========== 登录请求结束（异常）==========\n');
     res.status(500).json({
       success: false,
       message: '登录失败',

@@ -224,12 +224,34 @@ router.post('/ocr-recognize', optionalAuthenticate, handleUploadError(upload.fie
     console.log('🔍 开始OCR识别身份证信息...');
     const frontOcr = await recognizeIdCard(frontFile.path, 'front');
     
-    if (!frontOcr || !frontOcr.success) {
+    // 如果OCR未配置或失败，允许用户手动输入
+    if (!frontOcr || (!frontOcr.success && !frontOcr.requiresManualInput)) {
       return res.status(400).json({
         success: false,
-        message: 'OCR识别失败，请确保图片清晰且为身份证正面照片',
+        message: frontOcr?.message || 'OCR识别失败，请确保图片清晰且为身份证正面照片',
         frontImageId: frontImageId,
-        backImageId: backImageId
+        backImageId: backImageId,
+        requiresManualInput: frontOcr?.requiresManualInput || false
+      });
+    }
+    
+    // 如果OCR未配置，返回图片ID供用户手动输入
+    if (frontOcr.requiresManualInput) {
+      return res.json({
+        success: true,
+        message: '图片上传成功，请手动输入身份证信息',
+        requiresManualInput: true,
+        data: {
+          name: '',
+          idNumber: '',
+          address: '',
+          birth: '',
+          gender: '',
+          nationality: ''
+        },
+        frontImageId: frontImageId,
+        backImageId: backImageId,
+        hint: 'OCR功能未配置，请手动输入姓名和身份证号'
       });
     }
     
@@ -312,11 +334,6 @@ router.post('/ocr-recognize', optionalAuthenticate, handleUploadError(upload.fie
  */
 async function recognizeIdCard(imagePath, side) {
   try {
-    // ⚠️ 阿里云OCR功能已禁用
-    console.warn('⚠️ 阿里云OCR功能已禁用');
-    return null;
-    
-    /* 原阿里云OCR代码已注释
     const ocrEndpoint = process.env.ALIYUN_OCR_ENDPOINT || '';
     const ocrAppcode = process.env.ALIYUN_OCR_APPCODE || '';
     const accessKeyId = process.env.ALIYUN_OCR_ACCESS_KEY_ID || '';
@@ -329,10 +346,13 @@ async function recognizeIdCard(imagePath, side) {
     
     if (!ocrEndpoint || (!hasAccessKey && !hasAppCode)) {
       console.warn('⚠️ 未配置阿里云OCR（需要AccessKey或AppCode），跳过OCR识别');
-      return null;
+      return {
+        success: false,
+        message: 'OCR功能未配置，请手动输入身份证信息',
+        requiresManualInput: true
+      };
     }
 
-    /* 原阿里云OCR代码已注释
     // 读取图片文件并转换为base64
     const imageBuffer = fs.readFileSync(imagePath);
     const base64Image = imageBuffer.toString('base64');
@@ -418,7 +438,11 @@ async function recognizeIdCard(imagePath, side) {
       const errorText = await response.text();
       console.error(`❌ OCR接口调用失败: HTTP ${response.status}`);
       console.error(`错误信息: ${errorText}`);
-      return null;
+      return {
+        success: false,
+        message: `OCR接口调用失败（HTTP ${response.status}），请手动输入身份证信息`,
+        requiresManualInput: true
+      };
     }
 
     // 解析响应
@@ -448,7 +472,11 @@ async function recognizeIdCard(imagePath, side) {
     } catch (parseError) {
       console.error('❌ OCR响应解析失败:', parseError.message);
       console.error('原始响应内容:', responseText);
-      return null;
+      return {
+        success: false,
+        message: 'OCR响应解析失败，请手动输入身份证信息',
+        requiresManualInput: true
+      };
     }
 
     // 统一处理不同格式的OCR返回结果
@@ -625,16 +653,28 @@ async function recognizeIdCard(imagePath, side) {
       } else {
         console.warn('⚠️ OCR识别返回数据但未提取到有效信息');
         console.warn('🔍 OCR原始数据（前1000字符）:', JSON.stringify(ocrData, null, 2).substring(0, 1000));
-        return null;
+        return {
+          success: false,
+          message: 'OCR识别未提取到有效信息，请手动输入身份证信息',
+          requiresManualInput: true
+        };
       }
     } else {
       console.warn('⚠️ OCR识别返回格式异常或未识别到数据:', JSON.stringify(result, null, 2));
-      return null;
+      return {
+        success: false,
+        message: 'OCR识别返回格式异常，请手动输入身份证信息',
+        requiresManualInput: true
+      };
     }
-    */
   } catch (error) {
     console.error('❌ OCR识别失败:', error);
-    return null;
+    return {
+      success: false,
+      message: 'OCR识别失败，请手动输入身份证信息',
+      error: error.message,
+      requiresManualInput: true
+    };
   }
 }
 
@@ -722,20 +762,71 @@ router.post('/verify', optionalAuthenticate, async (req, res) => {
       console.log('ℹ️ 未提供图片ID，跳过OCR识别，直接进行实名认证');
     }
 
-    // ⚠️ 阿里云实名认证API调用已禁用
-    return res.status(503).json({ 
-      success: false, 
-      message: '身份证实名认证功能已禁用（阿里云API调用已撤销）' 
-    });
-    
-    /* 原阿里云实名认证代码已注释
+    // 检查是否配置了阿里云实名认证API
     const endpoint = process.env.ALIYUN_IDCARD_ENDPOINT;
     const appcode = process.env.ALIYUN_IDCARD_APPCODE;
+    
+    // 如果没有配置阿里云API，使用本地验证（仅验证格式和OCR一致性）
     if (!endpoint || !appcode) {
-      return res.status(500).json({ success: false, message: '后端未配置阿里云参数，请检查 .env' });
+      console.warn('⚠️ 未配置阿里云实名认证API，使用本地验证模式');
+      
+      // 本地验证：验证身份证号格式和OCR一致性
+      const idCardRegex = /^[1-9]\d{5}(18|19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\d{3}[\dXx]$/;
+      if (!idCardRegex.test(idNumber)) {
+        return res.status(400).json({
+          success: false,
+          message: '身份证号格式不正确',
+          verified: false
+        });
+      }
+      
+      // 如果提供了图片且OCR验证通过，认为认证成功
+      // 否则仅验证格式，不进行真实身份验证
+      const localVerified = imageVerified || false;
+      
+      // 保存认证记录
+      try {
+        const verifyRecord = new IdCardVerify({
+          userId: req.user && req.user.id ? req.user.id : undefined,
+          name: name,
+          idNumber: idNumber,
+          status: localVerified ? 'verified' : 'pending', // pending表示未进行真实验证
+          verifyResult: { mode: 'local', imageVerified },
+          bizCode: localVerified ? '1' : '0',
+          failReason: localVerified ? undefined : '未配置阿里云API，仅进行格式验证',
+          frontImageId: frontImageId || undefined,
+          backImageId: backImageId || undefined,
+          ocrResult: ocrResult || undefined,
+          imageVerified: imageVerified || false,
+        });
+        await verifyRecord.save();
+        console.log(`✅ 本地验证记录已保存: ${localVerified ? '通过（OCR验证）' : '待验证（仅格式验证）'}`);
+      } catch (dbError) {
+        console.error('❌ 保存认证记录失败:', dbError.message);
+      }
+      
+      if (localVerified) {
+        return res.json({
+          success: true,
+          message: '身份证格式验证通过（OCR验证通过，但未进行真实身份验证）',
+          verified: true,
+          mode: 'local',
+          imageVerified: true,
+          ocrResult: ocrResult || undefined,
+          hint: '当前为本地验证模式，如需真实身份验证，请配置阿里云实名认证API'
+        });
+      } else {
+        return res.json({
+          success: true,
+          message: '身份证格式验证通过（未进行真实身份验证）',
+          verified: false,
+          mode: 'local',
+          imageVerified: false,
+          hint: '当前为本地验证模式，仅验证格式。如需真实身份验证，请配置阿里云实名认证API或上传清晰的身份证图片进行OCR验证'
+        });
+      }
     }
 
-    /* 原阿里云实名认证API调用代码已注释
     // 允许通过 env 修改字段名，兼容不同厂商接口字段
     // 阿里云常见字段名：name/idNumber 或 name/idcard
     // 注意：如果.env中配置错误，会使用默认值
@@ -1309,7 +1400,6 @@ router.post('/verify', optionalAuthenticate, async (req, res) => {
         imageVerified: imageVerified || false,
       });
     }
-    */
   } catch (error) {
     return res.status(500).json({
       success: false,

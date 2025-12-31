@@ -103,6 +103,7 @@ userSchema.methods.toJSON = function() {
   return userObject;
 };
 
-// 显式指定使用云 MongoDB 中的 `users-ht` 集合来存储用户信息
-// 第三个参数为集合名，确保注册成功后的用户数据都写入到 `users-ht`
-module.exports = mongoose.model('User', userSchema, 'users-ht');
+// 显式指定使用云 MongoDB 中的 `users` 集合来存储用户信息
+// 第三个参数为集合名，确保注册成功后的用户数据都写入到 `users`
+// 注意：之前使用 'users-ht'，但实际用户数据在 'users' 集合中
+module.exports = mongoose.model('User', userSchema, 'users');

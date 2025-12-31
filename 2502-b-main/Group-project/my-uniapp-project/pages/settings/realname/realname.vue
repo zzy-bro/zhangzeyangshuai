@@ -483,7 +483,7 @@ export default {
           app.globalData.userProfile.idCard = id;
           app.globalData.userProfile.authStatus = '已认证';
           app.globalData.userProfile.authTime = new Date().getTime();
-
+          
           // 根据当前用户ID按用户维度保存认证信息
           try {
             const userInfo = app.globalData.userInfo || uni.getStorageSync('userInfo') || {};
