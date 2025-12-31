@@ -2,8 +2,7 @@
  * 身份证实名认证API
  */
 import { getToken } from '@/utils/auth.js';
-
-const API_BASE_URL = 'http://localhost:3000/api';
+import { API_BASE_URL } from '@/utils/config.js';
 
 /**
  * OCR识别身份证（只上传图片，自动识别姓名和身份证号）

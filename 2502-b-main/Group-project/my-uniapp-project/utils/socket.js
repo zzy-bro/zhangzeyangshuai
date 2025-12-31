@@ -2,9 +2,7 @@
  * Socket.IO 客户端封装（uni-app 版本）
  * 用于患者端移动应用
  */
-
-// Socket.IO 服务器地址
-const SOCKET_URL = 'http://localhost:3000'
+import { SOCKET_URL } from './config.js'
 
 let socketInstance = null
 let isConnected = false

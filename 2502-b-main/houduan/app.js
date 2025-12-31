@@ -41,15 +41,40 @@ app.use((req, res, next) => {
 app.use((req, res, next) => {
   const origin = req.headers.origin;
 
-  // 允许的前端地址（根据实际情况补充/修改）
-  const allowedOrigins = [
-    'http://localhost:5174', // Vue3 管理端
-    'http://localhost:5173', // uniapp H5 端（如有需要）
+  // 允许的前端地址（支持通过环境变量配置）
+  // 默认允许常见的开发端口，也可以通过环境变量 ALLOWED_ORIGINS 配置（多个地址用逗号分隔）
+  const defaultOrigins = [
+    'http://localhost:5174', // Vue3 管理端（Vite默认端口）
+    'http://localhost:5173', // uniapp H5 端或其他前端（Vite默认端口）
+    'http://localhost:3000', // 如果前端和后端在同一端口
+    'http://127.0.0.1:5174',
+    'http://127.0.0.1:5173',
+    'http://127.0.0.1:3000',
   ];
+  
+  // 从环境变量读取额外允许的源（多个地址用逗号分隔）
+  const envOrigins = process.env.ALLOWED_ORIGINS 
+    ? process.env.ALLOWED_ORIGINS.split(',').map(org => org.trim())
+    : [];
+  
+  const allowedOrigins = [...defaultOrigins, ...envOrigins];
 
-  if (origin && allowedOrigins.includes(origin)) {
-    // 不能在带 credentials 的情况下使用 '*'，必须回显具体 origin
-    res.setHeader('Access-Control-Allow-Origin', origin);
+  // 开发环境：允许所有localhost和127.0.0.1的请求（方便调试）
+  // 生产环境：只允许配置的源
+  if (process.env.NODE_ENV === 'development') {
+    // 开发环境：允许所有localhost、127.0.0.1和配置的源
+    if (origin && (
+      origin.includes('localhost') || 
+      origin.includes('127.0.0.1') || 
+      allowedOrigins.includes(origin)
+    )) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+    }
+  } else {
+    // 生产环境：只允许配置的源
+    if (origin && allowedOrigins.includes(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+    }
   }
 
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
