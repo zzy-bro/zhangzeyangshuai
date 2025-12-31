@@ -9,6 +9,7 @@ const http = require('http');
 // 导入模型以确保它们被注册
 require('./models/User');
 require('./models/IdCardVerify');
+require('./models/VerificationCode');
 require('./models/TrackingEvent');
 
 const idcardRoutes = require('./routes/idcard');
