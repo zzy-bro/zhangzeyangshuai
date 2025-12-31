@@ -11,6 +11,10 @@ let isSending = false
 const MAX_QUEUE_SIZE = 10 // 队列最大长度
 const SEND_INTERVAL = 5000 // 5秒发送一次
 
+// 配置项：是否启用埋点发送
+// 在开发环境下默认不发送，只在控制台打印
+const ENABLE_TRACKING_SEND = false
+
 /**
  * 获取设备信息
  */
@@ -56,17 +60,32 @@ async function sendEvents(events) {
   
   isSending = true
   try {
-    await post('/tracking/events', {
-      events: events,
-      deviceInfo: getDeviceInfo(),
-    }, {
-      showLoading: false,
-      showError: false, // 埋点失败不显示错误提示
-    })
-    // 清空已发送的队列
-    eventQueue = []
+    // 如果启用了发送功能，则发送到后端
+    if (ENABLE_TRACKING_SEND) {
+      await post('/tracking/events', {
+        events: events,
+        deviceInfo: getDeviceInfo(),
+      }, {
+        showLoading: false,
+        showError: false, // 埋点失败不显示错误提示
+      })
+      // 清空已发送的队列
+      eventQueue = []
+    } else {
+      // 否则只在控制台打印埋点数据
+      console.log('[埋点数据]', {
+        events: events,
+        deviceInfo: getDeviceInfo(),
+        note: '埋点发送已禁用，只在控制台打印数据'
+      })
+      // 清空队列
+      eventQueue = []
+    }
   } catch (error) {
-    console.warn('埋点数据发送失败:', error)
+    // 只在开发环境下显示警告，避免控制台被填满
+    if (process.env.NODE_ENV === 'development') {
+      console.warn('埋点数据发送失败:', error)
+    }
     // 失败时保留数据，下次重试
   } finally {
     isSending = false
