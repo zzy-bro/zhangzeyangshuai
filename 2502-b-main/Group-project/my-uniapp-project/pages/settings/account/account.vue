@@ -28,7 +28,9 @@
       <view class="item" @click="goRealname">
         <text>实名认证</text>
         <view class="right">
-          <text class="desc">{{ authStatus }}</text>
+          <text class="desc" :class="{ 'auth-success': authStatus === '已认证', 'auth-pending': authStatus === '未认证' }">
+            {{ authStatusText }}
+          </text>
           <uni-icons type="arrowright" size="18" color="#c0c4cc"></uni-icons>
         </view>
       </view>
@@ -71,6 +73,14 @@ export default {
   computed: {
     phoneDesc() {
       return this.phone ? this.phone.replace(/(\d{3})\d{4}(\d{4})/, '$1****$2') : '未绑定';
+    },
+    authStatusText() {
+      // 根据认证状态返回对应的文字
+      if (this.authStatus === '已认证') {
+        return '已认证';
+      } else {
+        return '未认证';
+      }
     }
   },
   onShow() {
@@ -465,6 +475,15 @@ export default {
 .desc {
   font-size: 24rpx;
   color: #8f95a3;
+}
+
+.desc.auth-success {
+  color: #52c41a;
+  font-weight: 500;
+}
+
+.desc.auth-pending {
+  color: #ff9800;
 }
 
 .warn {

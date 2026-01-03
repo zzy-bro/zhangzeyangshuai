@@ -183,29 +183,9 @@ export default {
         app.globalData.userProfile = stored;
       }
       
-      // 加载认证信息
-      if (stored.realname && stored.authStatus === '已认证') {
-        // 只有已认证时才填充信息
-        this.realname = stored.realname;
-        this.idCard = stored.idCard || '';
-        this.authed = true;
-      } else {
-        // 未认证时清空输入框
-        this.realname = '';
-        this.idCard = '';
-        this.authed = false;
-      }
-      
-      // 加载当前登录用户的基本信息
-      const userInfo = app.globalData.userInfo || uni.getStorageSync('userInfo') || stored;
-      this.username = userInfo.username || userInfo.nickname || stored.nickname || '用户';
-      this.avatarUrl = userInfo.avatar || stored.avatarUrl || '/static/logo.png';
-      
-      console.log('📋 已加载用户资料:', {
-        authed: this.authed,
-        realname: this.realname ? '已设置' : '未设置',
-        idCard: this.idCard ? '已设置' : '未设置'
-      });
+      // 加载认证信息 - 根据数据库中的authStatus判断
+      // 优先从后端获取最新的认证状态
+      this.fetchUserInfoFromBackend();
     } catch (e) {
       console.error('❌ 加载用户信息失败:', e);
       // 失败时使用默认值
@@ -227,6 +207,87 @@ export default {
     }
   },
   methods: {
+    // 从后端获取用户信息（包括认证状态）
+    async fetchUserInfoFromBackend() {
+      const app = getApp();
+      try {
+        const { request } = await import('@/utils/request.js');
+        const res = await request({
+          url: '/auth/me',
+          method: 'GET',
+          showLoading: false,
+          showError: false
+        });
+
+        if (res.success && res.user) {
+          const userInfoFromBackend = res.user;
+          app.globalData.userInfo = userInfoFromBackend;
+          uni.setStorageSync('userInfo', userInfoFromBackend);
+
+          // 根据后端返回的authStatus判断是否已认证
+          if (userInfoFromBackend.authStatus === '已认证' && userInfoFromBackend.realname) {
+            this.realname = userInfoFromBackend.realname;
+            this.idCard = userInfoFromBackend.idCard || '';
+            this.authed = true;
+          } else {
+            this.realname = '';
+            this.idCard = '';
+            this.authed = false;
+          }
+
+          // 更新用户基本信息
+          this.username = userInfoFromBackend.username || userInfoFromBackend.nickname || '用户';
+          this.avatarUrl = userInfoFromBackend.avatarUrl || '/static/logo.png';
+
+          console.log('✅ 实名认证页面已从后端加载最新资料:', {
+            authed: this.authed,
+            authStatus: userInfoFromBackend.authStatus,
+            realname: this.realname ? '已设置' : '未设置'
+          });
+        } else {
+          // 后端获取失败，使用本地数据
+          this.loadLocalProfile();
+        }
+      } catch (error) {
+        console.error('❌ 从后端获取用户信息异常:', error);
+        // 失败时使用本地数据
+        this.loadLocalProfile();
+      }
+    },
+    // 加载本地用户资料（作为后备方案）
+    loadLocalProfile() {
+      const app = getApp();
+      let stored = {};
+      try {
+        stored = uni.getStorageSync('userProfile') || {};
+      } catch (e) {
+        console.warn('读取本地存储失败:', e);
+      }
+
+      if (!stored || Object.keys(stored).length === 0) {
+        stored = (app.globalData && app.globalData.userProfile) || {};
+      }
+
+      // 根据本地存储的authStatus判断
+      if (stored.realname && stored.authStatus === '已认证') {
+        this.realname = stored.realname;
+        this.idCard = stored.idCard || '';
+        this.authed = true;
+      } else {
+        this.realname = '';
+        this.idCard = '';
+        this.authed = false;
+      }
+
+      const userInfo = app.globalData.userInfo || uni.getStorageSync('userInfo') || stored;
+      this.username = userInfo.username || userInfo.nickname || stored.nickname || '用户';
+      this.avatarUrl = userInfo.avatar || stored.avatarUrl || '/static/logo.png';
+
+      console.log('📋 实名认证页面已加载本地资料:', {
+        authed: this.authed,
+        realname: this.realname ? '已设置' : '未设置'
+      });
+    },
     // 选择身份证图片
     async chooseIdCardImage(type) {
       uni.chooseImage({
@@ -300,18 +361,76 @@ export default {
         
         const res = await ocrRecognizeIdCard(frontPath || '', backPath || '');
         
+        // 首先检查是否是因为非身份证导致的失败
+        if (res.isNotIdCard || (!res.success && res.isNotIdCard !== undefined)) {
+          console.warn('⚠️ 上传的图片不是身份证:', res.reason || res.message);
+          uni.hideLoading();
+          uni.showModal({
+            title: '图片验证失败',
+            content: res.message || '上传的图片不是有效的身份证照片，请重新上传清晰的身份证正面或反面照片',
+            showCancel: false,
+            confirmText: '我知道了',
+            confirmColor: '#4a90e2'
+          });
+          // 清除已上传的图片
+          if (type === 'front') {
+            this.idCardFront = '';
+            this.idCardFrontPath = '';
+            this.frontImageId = null;
+            this.ocrResult = null;
+            this.realname = '';
+            this.idCard = '';
+          } else {
+            this.idCardBack = '';
+            this.idCardBackPath = '';
+            this.backImageId = null;
+          }
+          return;
+        }
+        
         if (res.success && res.data) {
+          // 再次检查识别结果是否为空（双重验证）
+          const hasName = res.data.name && res.data.name.trim() !== '';
+          const hasIdNumber = res.data.idNumber && res.data.idNumber.trim() !== '';
+          
+          // 如果姓名和身份证号都为空，说明不是身份证
+          if (!hasName && !hasIdNumber) {
+            console.warn('⚠️ OCR识别结果为空，不是身份证');
+            uni.hideLoading();
+            uni.showModal({
+              title: '图片验证失败',
+              content: '未识别到身份证信息，请确保上传的是清晰的身份证正面照片',
+              showCancel: false,
+              confirmText: '我知道了',
+              confirmColor: '#4a90e2'
+            });
+            // 清除已上传的图片
+            if (type === 'front') {
+              this.idCardFront = '';
+              this.idCardFrontPath = '';
+              this.frontImageId = null;
+              this.ocrResult = null;
+              this.realname = '';
+              this.idCard = '';
+            } else {
+              this.idCardBack = '';
+              this.idCardBackPath = '';
+              this.backImageId = null;
+            }
+            return;
+          }
+          
           // 保存OCR识别结果
           this.ocrResult = res.data;
           this.frontImageId = res.frontImageId || this.frontImageId;
           this.backImageId = res.backImageId || this.backImageId;
           
           // 立即自动填充姓名和身份证号（无论是否完整）
-          if (res.data.name) {
+          if (hasName) {
             this.realname = res.data.name;
             console.log('✅ 已自动填充姓名:', res.data.name);
           }
-          if (res.data.idNumber) {
+          if (hasIdNumber) {
             this.idCard = res.data.idNumber;
             console.log('✅ 已自动填充身份证号:', res.data.idNumber);
           }
@@ -319,7 +438,7 @@ export default {
           uni.hideLoading();
           
           // 检查是否为部分识别
-          if (res.partial) {
+          if (res.partial || !hasName || !hasIdNumber) {
             // 部分识别，提示用户手动输入缺失信息
             console.log('ℹ️ OCR部分识别，已填充可用信息:', res.data);
             uni.showToast({ 

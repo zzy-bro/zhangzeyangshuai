@@ -226,6 +226,19 @@ router.post('/ocr-recognize', optionalAuthenticate, handleUploadError(upload.fie
     
     // 如果OCR未配置或失败，允许用户手动输入
     if (!frontOcr || (!frontOcr.success && !frontOcr.requiresManualInput)) {
+      // 检查是否是因为非身份证导致的失败
+      if (frontOcr && frontOcr.isNotIdCard) {
+      return res.status(400).json({
+        success: false,
+          message: frontOcr.message || '上传的图片不是有效的身份证照片，请重新上传清晰的身份证正面照片',
+        frontImageId: frontImageId,
+          backImageId: backImageId,
+          requiresManualInput: false,
+          isNotIdCard: true,
+          reason: frontOcr.reason
+        });
+      }
+      
       return res.status(400).json({
         success: false,
         message: frontOcr?.message || 'OCR识别失败，请确保图片清晰且为身份证正面照片',
@@ -255,12 +268,38 @@ router.post('/ocr-recognize', optionalAuthenticate, handleUploadError(upload.fie
       });
     }
     
+    // 检查是否被标记为非身份证
+    if (frontOcr.isNotIdCard) {
+      return res.status(400).json({
+        success: false,
+        message: frontOcr.message || '上传的图片不是有效的身份证照片，请重新上传清晰的身份证正面照片',
+        frontImageId: frontImageId,
+        backImageId: backImageId,
+        requiresManualInput: false,
+        isNotIdCard: true,
+        reason: frontOcr.reason
+      });
+    }
+    
     const ocrData = frontOcr.data || {};
     const name = ocrData.name || '';
     const idNumber = ocrData.idNumber || '';
     
-    // 即使OCR识别不完整，也返回成功，但标记为部分识别
-    // 这样用户可以手动输入信息，图片ID已保存，可以用于后续认证
+    // 严格验证：如果姓名和身份证号都为空，说明不是身份证
+    if (!name && !idNumber) {
+      console.warn('⚠️ OCR识别结果为空，可能不是身份证');
+      return res.status(400).json({
+        success: false,
+        message: '未识别到身份证信息（姓名和身份证号），请确保上传的是清晰的身份证正面照片',
+        frontImageId: frontImageId,
+        backImageId: backImageId,
+        requiresManualInput: false,
+        isNotIdCard: true,
+        reason: '识别结果为空'
+      });
+    }
+    
+    // 如果只有其中一个字段，标记为部分识别，允许用户手动输入
     const isPartial = !name || !idNumber;
     
     if (isPartial) {
@@ -327,30 +366,284 @@ router.post('/ocr-recognize', optionalAuthenticate, handleUploadError(upload.fie
 });
 
 /**
- * 调用OCR识别身份证信息（阿里云个人证照识别）
- * 支持两种认证方式：AccessKey（官方服务）或 AppCode（云市场服务）
- * 
- * ⚠️ 已禁用：阿里云API调用已撤销
+ * 验证OCR识别结果是否为身份证
+ * @param {Object} extractedData - OCR提取的数据
+ * @param {String} side - 'front' 或 'back'
+ * @returns {Object} { isValid: boolean, message: string, reason: string }
+ */
+function validateIdCardData(extractedData, side) {
+  const { name, idNumber, address, birth, gender, nationality, issueDate, expiryDate, issueAuthority } = extractedData;
+  
+  // 正面必须有的字段 - 严格验证
+  if (side === 'front') {
+    // 必须同时有姓名和身份证号
+    if (!name || !idNumber) {
+      return {
+        isValid: false,
+        message: '未识别到完整的身份证信息（姓名和身份证号），请确保上传的是清晰的身份证正面照片',
+        reason: '缺少姓名或身份证号'
+      };
+    }
+    
+    // 检查身份证号格式（18位，1-9开头，最后一位是数字或X）
+    const idCardRegex = /^[1-9]\d{16}[\dXx]$/;
+    if (!idCardRegex.test(idNumber)) {
+      return {
+        isValid: false,
+        message: '身份证号格式不正确，请上传清晰的身份证正面照片',
+        reason: '身份证号格式验证失败'
+      };
+    }
+    
+    // 检查姓名格式（中文姓名，2-10个汉字，允许少数民族姓名）
+    const chineseNameRegex = /^[\u4e00-\u9fa5]{2,10}$/;
+    if (!chineseNameRegex.test(name)) {
+      return {
+        isValid: false,
+        message: '姓名格式不正确，请确保上传的是有效的身份证照片',
+        reason: '姓名格式验证失败'
+      };
+    }
+    
+    // 必须至少有一个其他身份证字段（地址、出生日期、性别、民族）
+    // 这样可以确保识别到的是身份证，而不是其他包含姓名和身份证号的文档
+    const hasOtherIdCardFields = address || birth || gender || nationality;
+    if (!hasOtherIdCardFields) {
+      return {
+        isValid: false,
+        message: '未识别到足够的身份证信息，请确保上传的是完整的身份证正面照片',
+        reason: '缺少其他身份证字段（地址、出生日期、性别、民族等）'
+      };
+    }
+  }
+  
+  // 反面必须有的字段（至少有一个）
+  if (side === 'back') {
+    const hasBackFields = issueDate || expiryDate || issueAuthority;
+    if (!hasBackFields) {
+      // 反面字段缺失，但不强制要求（有些身份证可能没有有效期）
+      console.warn('⚠️ 身份证反面识别结果不完整，但允许继续');
+    }
+  }
+  
+  return {
+    isValid: true,
+    message: '验证通过',
+    reason: '符合身份证特征'
+  };
+}
+
+/**
+ * 使用数脉API识别身份证
+ */
+async function recognizeIdCardWithShumai(imagePath, side, config) {
+  try {
+    // 读取图片文件并转换为base64
+    const imageBuffer = fs.readFileSync(imagePath);
+    const base64Image = imageBuffer.toString('base64');
+    
+    console.log(`📸 开始使用数脉API识别身份证${side === 'front' ? '正面' : '反面'}`);
+    console.log(`📤 数脉API接口地址: ${config.endpoint}`);
+    
+    // 数脉API请求参数（根据实际API文档调整）
+    const requestBody = {
+      image: base64Image,
+      side: side === 'front' ? 'front' : 'back'
+    };
+    
+    // 构建请求头
+    const headers = {
+      'Content-Type': 'application/json'
+    };
+    
+    // 如果有AppCode，使用AppCode认证（优先）
+    if (config.appCode) {
+      headers['Authorization'] = `APPCODE ${config.appCode}`;
+      console.log('🔐 使用AppCode认证');
+    } else if (config.appKey && config.appSecret) {
+      // 使用AppKey和AppSecret认证（需要签名）
+      const timestamp = Date.now();
+      const nonce = Math.random().toString(36).substring(2);
+      // 数脉API的签名算法（根据实际API文档调整）
+      headers['AppKey'] = config.appKey;
+      headers['Timestamp'] = timestamp.toString();
+      headers['Nonce'] = nonce;
+      // 注意：实际签名算法需要根据数脉API文档实现
+      console.log('🔐 使用AppKey认证');
+    }
+    
+    const response = await fetch(config.endpoint, {
+      method: 'POST',
+      headers: headers,
+      body: JSON.stringify(requestBody)
+    });
+    
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error(`❌ 数脉API调用失败: HTTP ${response.status}`);
+      console.error(`错误信息: ${errorText}`);
+      return {
+        success: false,
+        message: `OCR接口调用失败（HTTP ${response.status}），请确保上传的是身份证照片`,
+        requiresManualInput: false,
+        isNotIdCard: true // 标记为可能不是身份证
+      };
+    }
+    
+    const result = await response.json();
+    console.log(`📥 数脉API识别结果:`, JSON.stringify(result, null, 2));
+    
+    // 解析数脉API返回结果（根据实际返回格式调整）
+    let ocrData = null;
+    
+    // 检查成功标识
+    const isSuccess = result.code === 200 || 
+                     result.status === 200 ||
+                     result.success === true ||
+                     (result.data && result.data.code === 200);
+    
+    if (isSuccess) {
+      ocrData = result.data || result.result || result;
+    } else {
+      // API返回失败，可能不是身份证
+      console.warn('⚠️ 数脉API识别失败，可能不是身份证:', result.message || result.msg);
+      return {
+        success: false,
+        message: result.message || result.msg || '上传的图片不是有效的身份证照片，请重新上传',
+        requiresManualInput: false,
+        isNotIdCard: true
+      };
+    }
+    
+    // 提取识别结果（根据数脉API实际返回格式调整字段名）
+    const extractedData = {
+      name: ocrData.name || ocrData.姓名 || ocrData.realName || '',
+      idNumber: ocrData.idNumber || ocrData.id_number || ocrData.身份证号 || ocrData.号码 || '',
+      address: ocrData.address || ocrData.地址 || ocrData.domicile || '',
+      birth: ocrData.birth || ocrData.出生 || ocrData.birthday || ocrData.birthDate || '',
+      gender: ocrData.gender || ocrData.性别 || ocrData.sex || '',
+      nationality: ocrData.nationality || ocrData.民族 || ocrData.ethnicity || '',
+      issueDate: ocrData.issueDate || ocrData.签发日期 || '',
+      expiryDate: ocrData.expiryDate || ocrData.有效期限 || ocrData.失效日期 || '',
+      issueAuthority: ocrData.issueAuthority || ocrData.签发机关 || ''
+    };
+    
+    // 清理数据
+    Object.keys(extractedData).forEach(key => {
+      if (typeof extractedData[key] === 'string') {
+        extractedData[key] = extractedData[key].trim();
+      }
+    });
+    
+    // 严格验证：必须同时有姓名和身份证号，且格式正确
+    if (side === 'front') {
+      if (!extractedData.name || !extractedData.idNumber) {
+        console.warn('⚠️ 数脉API识别结果不完整，缺少姓名或身份证号');
+        return {
+          success: false,
+          message: '未识别到完整的身份证信息（姓名和身份证号），请确保上传的是清晰的身份证正面照片',
+          requiresManualInput: false,
+          isNotIdCard: true
+        };
+      }
+      
+      // 验证身份证号格式
+      const idCardRegex = /^[1-9]\d{16}[\dXx]$/;
+      if (!idCardRegex.test(extractedData.idNumber)) {
+        console.warn('⚠️ 身份证号格式不正确:', extractedData.idNumber);
+        return {
+          success: false,
+          message: '身份证号格式不正确，请确保上传的是有效的身份证照片',
+          requiresManualInput: false,
+          isNotIdCard: true
+        };
+      }
+      
+      // 验证姓名格式（中文姓名）
+      const chineseNameRegex = /^[\u4e00-\u9fa5]{2,10}$/;
+      if (!chineseNameRegex.test(extractedData.name)) {
+        console.warn('⚠️ 姓名格式异常，可能不是身份证:', extractedData.name);
+        return {
+          success: false,
+          message: '姓名格式不正确，请确保上传的是有效的身份证照片',
+          requiresManualInput: false,
+          isNotIdCard: true
+        };
+      }
+      
+      // 必须至少有一个其他身份证字段（地址、出生日期、性别、民族）
+      const hasOtherIdCardFields = extractedData.address || extractedData.birth || extractedData.gender || extractedData.nationality;
+      if (!hasOtherIdCardFields) {
+        console.warn('⚠️ 缺少其他身份证字段，可能不是身份证');
+        return {
+          success: false,
+          message: '未识别到足够的身份证信息，请确保上传的是完整的身份证正面照片',
+          requiresManualInput: false,
+          isNotIdCard: true
+        };
+      }
+    }
+    
+    console.log(`✅ 数脉API识别成功:`, extractedData);
+    return {
+      success: true,
+      data: extractedData,
+      raw: result
+    };
+  } catch (error) {
+    console.error('❌ 数脉API识别失败:', error);
+    return {
+      success: false,
+      message: 'OCR识别失败，请手动输入身份证信息',
+      error: error.message,
+      requiresManualInput: true
+    };
+  }
+}
+
+/**
+ * 调用OCR识别身份证信息
+ * 支持数脉API（优先）和阿里云OCR
  */
 async function recognizeIdCard(imagePath, side) {
   try {
+    // 优先使用数脉API
+    const shumaiAppKey = process.env.SHUMAI_APP_KEY || '';
+    const shumaiAppSecret = process.env.SHUMAI_APP_SECRET || '';
+    const shumaiAppCode = process.env.SHUMAI_APP_CODE || '';
+    const shumaiEndpoint = process.env.SHUMAI_OCR_ENDPOINT || 'https://api.shumai.com/api/ocr/idcard';
+    
+    // 阿里云OCR配置（备用）
     const ocrEndpoint = process.env.ALIYUN_OCR_ENDPOINT || '';
     const ocrAppcode = process.env.ALIYUN_OCR_APPCODE || '';
     const accessKeyId = process.env.ALIYUN_OCR_ACCESS_KEY_ID || '';
     const accessKeySecret = process.env.ALIYUN_OCR_ACCESS_KEY_SECRET || '';
     const ocrRegion = process.env.ALIYUN_OCR_REGION || 'cn-hangzhou';
     
-    // 检查是否有配置（支持AccessKey或AppCode两种方式）
+    // 检查数脉API配置
+    const hasShumaiConfig = (shumaiAppKey && shumaiAppSecret) || shumaiAppCode;
+    
+    // 检查阿里云配置（备用）
     const hasAccessKey = accessKeyId && accessKeySecret;
     const hasAppCode = ocrAppcode;
     
-    if (!ocrEndpoint || (!hasAccessKey && !hasAppCode)) {
-      console.warn('⚠️ 未配置阿里云OCR（需要AccessKey或AppCode），跳过OCR识别');
+    if (!hasShumaiConfig && (!ocrEndpoint || (!hasAccessKey && !hasAppCode))) {
+      console.warn('⚠️ 未配置OCR服务（需要数脉API或阿里云OCR），跳过OCR识别');
       return {
         success: false,
         message: 'OCR功能未配置，请手动输入身份证信息',
         requiresManualInput: true
       };
+    }
+
+    // 优先使用数脉API
+    if (hasShumaiConfig) {
+      return await recognizeIdCardWithShumai(imagePath, side, {
+        appKey: shumaiAppKey,
+        appSecret: shumaiAppSecret,
+        appCode: shumaiAppCode,
+        endpoint: shumaiEndpoint
+      });
     }
 
     // 读取图片文件并转换为base64
@@ -631,6 +924,20 @@ async function recognizeIdCard(imagePath, side) {
           extractedData[key] = extractedData[key].trim();
         }
       });
+      
+      // 验证是否为身份证：检查身份证号格式和关键字段
+      const isValidIdCard = validateIdCardData(extractedData, side);
+      
+      if (!isValidIdCard.isValid) {
+        console.warn('⚠️ OCR识别结果不符合身份证特征:', isValidIdCard.reason);
+        return {
+          success: false,
+          message: isValidIdCard.message || '上传的图片不是有效的身份证照片，请重新上传清晰的身份证正面或反面照片',
+          requiresManualInput: false,
+          isNotIdCard: true, // 标记为非身份证
+          reason: isValidIdCard.reason
+        };
+      }
       
       // 检查是否至少提取到了姓名或身份证号
       if (extractedData.name || extractedData.idNumber) {

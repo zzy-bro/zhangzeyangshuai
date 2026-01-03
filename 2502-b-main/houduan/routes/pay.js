@@ -237,45 +237,45 @@ router.post('/alipay/createOrder', async (req, res) => {
         // 使用 pageExecute 方法配合 GET，直接返回 URL
         console.log('🔄 移动端：使用 pageExecute 方法获取支付URL...');
         payUrl = alipaySdk.pageExecute(payMethod, 'GET', {
-          notify_url: notifyUrl,
-          return_url: returnUrl,
-          quit_url: returnUrl,
-          bizContent,
+            notify_url: notifyUrl,
+            return_url: returnUrl,
+            quit_url: returnUrl,
+            bizContent,
         });
         console.log('✅ 移动端支付URL生成成功（pageExecute方法）');
       } catch (execError) {
         console.warn('⚠️ pageExecute GET方法失败，尝试使用POST方法生成表单...');
         // 如果GET方法失败，尝试使用POST方法生成HTML表单
-        try {
+          try {
           console.log('🔄 尝试使用 pageExecute POST 方法（返回HTML form）...');
           const htmlForm = alipaySdk.pageExecute(payMethod, 'POST', {
-            notify_url: notifyUrl,
-            return_url: returnUrl,
-            quit_url: returnUrl,
-            bizContent,
-          });
-          // 从 HTML form 中提取 action URL 和参数
-          const formMatch = htmlForm.match(/<form[^>]+action="([^"]+)"[^>]*>/i);
-          if (formMatch && formMatch[1]) {
-            // 提取所有 hidden input 的值
-            const inputs = htmlForm.match(/<input[^>]+type="hidden"[^>]*>/gi) || [];
-            const params = new URLSearchParams();
-            inputs.forEach(input => {
-              const nameMatch = input.match(/name="([^"]+)"/i);
-              const valueMatch = input.match(/value="([^"]*)"/i);
-              if (nameMatch && valueMatch) {
-                params.append(nameMatch[1], valueMatch[1]);
-              }
+              notify_url: notifyUrl,
+              return_url: returnUrl,
+              quit_url: returnUrl,
+              bizContent,
             });
-            const actionUrl = formMatch[1];
-            payUrl = actionUrl + (actionUrl.includes('?') ? '&' : '?') + params.toString();
-            console.log('✅ 从HTML form中提取到支付URL');
-          } else {
-            throw new Error('无法从HTML form中提取支付URL');
-          }
-        } catch (pageExecError) {
+            // 从 HTML form 中提取 action URL 和参数
+            const formMatch = htmlForm.match(/<form[^>]+action="([^"]+)"[^>]*>/i);
+            if (formMatch && formMatch[1]) {
+              // 提取所有 hidden input 的值
+              const inputs = htmlForm.match(/<input[^>]+type="hidden"[^>]*>/gi) || [];
+              const params = new URLSearchParams();
+              inputs.forEach(input => {
+                const nameMatch = input.match(/name="([^"]+)"/i);
+                const valueMatch = input.match(/value="([^"]*)"/i);
+                if (nameMatch && valueMatch) {
+                  params.append(nameMatch[1], valueMatch[1]);
+                }
+              });
+              const actionUrl = formMatch[1];
+              payUrl = actionUrl + (actionUrl.includes('?') ? '&' : '?') + params.toString();
+              console.log('✅ 从HTML form中提取到支付URL');
+            } else {
+              throw new Error('无法从HTML form中提取支付URL');
+            }
+          } catch (pageExecError) {
           console.error('❌ pageExecute POST方法也失败:', pageExecError?.message);
-          throw execError; // 抛出原始错误
+            throw execError; // 抛出原始错误
         }
       }
     } else {
@@ -295,43 +295,43 @@ router.post('/alipay/createOrder', async (req, res) => {
         // 使用 pageExecute 方法配合 GET，直接返回 URL
         console.log('🔄 PC端：使用 pageExecute 方法获取支付URL...');
         payUrl = alipaySdk.pageExecute(payMethod, 'GET', {
-          notify_url: notifyUrl,
-          return_url: returnUrl,
-          bizContent,
+            notify_url: notifyUrl,
+            return_url: returnUrl,
+            bizContent,
         });
         console.log('✅ PC端支付URL生成成功（pageExecute方法）');
       } catch (execError) {
         console.warn('⚠️ pageExecute GET方法失败，尝试使用POST方法生成表单...');
         // 如果GET方法失败，尝试使用POST方法生成HTML表单
-        try {
+          try {
           console.log('🔄 尝试使用 pageExecute POST 方法（返回HTML form）...');
           const htmlForm = alipaySdk.pageExecute(payMethod, 'POST', {
-            notify_url: notifyUrl,
-            return_url: returnUrl,
-            bizContent,
-          });
-          // 从 HTML form 中提取 action URL 和参数
-          const formMatch = htmlForm.match(/<form[^>]+action="([^"]+)"[^>]*>/i);
-          if (formMatch && formMatch[1]) {
-            // 提取所有 hidden input 的值
-            const inputs = htmlForm.match(/<input[^>]+type="hidden"[^>]*>/gi) || [];
-            const params = new URLSearchParams();
-            inputs.forEach(input => {
-              const nameMatch = input.match(/name="([^"]+)"/i);
-              const valueMatch = input.match(/value="([^"]*)"/i);
-              if (nameMatch && valueMatch) {
-                params.append(nameMatch[1], valueMatch[1]);
-              }
+              notify_url: notifyUrl,
+              return_url: returnUrl,
+              bizContent,
             });
-            const actionUrl = formMatch[1];
-            payUrl = actionUrl + (actionUrl.includes('?') ? '&' : '?') + params.toString();
-            console.log('✅ 从HTML form中提取到支付URL');
-          } else {
-            throw new Error('无法从HTML form中提取支付URL');
-          }
-        } catch (pageExecError) {
+            // 从 HTML form 中提取 action URL 和参数
+            const formMatch = htmlForm.match(/<form[^>]+action="([^"]+)"[^>]*>/i);
+            if (formMatch && formMatch[1]) {
+              // 提取所有 hidden input 的值
+              const inputs = htmlForm.match(/<input[^>]+type="hidden"[^>]*>/gi) || [];
+              const params = new URLSearchParams();
+              inputs.forEach(input => {
+                const nameMatch = input.match(/name="([^"]+)"/i);
+                const valueMatch = input.match(/value="([^"]*)"/i);
+                if (nameMatch && valueMatch) {
+                  params.append(nameMatch[1], valueMatch[1]);
+                }
+              });
+              const actionUrl = formMatch[1];
+              payUrl = actionUrl + (actionUrl.includes('?') ? '&' : '?') + params.toString();
+              console.log('✅ 从HTML form中提取到支付URL');
+            } else {
+              throw new Error('无法从HTML form中提取支付URL');
+            }
+          } catch (pageExecError) {
           console.error('❌ pageExecute POST方法也失败:', pageExecError?.message);
-          throw execError; // 抛出原始错误
+            throw execError; // 抛出原始错误
         }
       }
     }

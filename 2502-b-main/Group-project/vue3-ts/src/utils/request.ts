@@ -3,7 +3,18 @@ import { useAuthStore } from '@/stores/auth'
 // API基础URL配置 - 与uniapp项目使用相同的地址
 // 通过环境变量 VITE_API_BASE_URL 配置，默认: http://localhost:3000/api
 // 如需修改，请同时修改 .env 文件和 uniapp项目的 utils/auth.js、utils/api.js
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api'
+const getApiBaseUrl = (): string => {
+  let apiBaseUrl = import.meta.env.VITE_API_BASE_URL
+  if (!apiBaseUrl) {
+    apiBaseUrl = 'http://localhost:3000/api'
+  } else {
+    // 如果环境变量配置了错误的端口（3001），强制改为3000
+    apiBaseUrl = apiBaseUrl.replace(':3001', ':3000')
+  }
+  return apiBaseUrl
+}
+
+const API_BASE_URL = getApiBaseUrl()
 
 interface RequestOptions extends RequestInit {
   url: string
