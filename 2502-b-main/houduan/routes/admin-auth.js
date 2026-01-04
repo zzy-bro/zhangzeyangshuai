@@ -4,8 +4,10 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 
-// 导入管理员用户模型（映射到 users-ht 集合）
-const AdminUser = mongoose.model('AdminUser');
+// 获取管理员用户模型（延迟获取，确保模型已注册）
+const getAdminUser = () => {
+  return mongoose.model('AdminUser');
+};
 
 // 注册路由（用于 vue3-ts 后台管理）
 router.post('/register', async (req, res) => {
@@ -43,7 +45,7 @@ router.post('/register', async (req, res) => {
     const escapedUsername = trimmedUsername.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const queryCondition = { username: { $regex: new RegExp(`^${escapedUsername}$`, 'i') } };
     
-    const existingUser = await AdminUser.findOne(queryCondition);
+    const existingUser = await getAdminUser().findOne(queryCondition);
     
     if (existingUser) {
       return res.status(400).json({
@@ -53,7 +55,7 @@ router.post('/register', async (req, res) => {
     }
     
     // 创建新用户（去除用户名空格）
-    const newUser = new AdminUser({
+    const newUser = new (getAdminUser())({
       username: trimmedUsername,
       password,
       status: 'active'
@@ -104,8 +106,16 @@ router.post('/login', async (req, res) => {
   try {
     const { username, email, password } = req.body;
     
+    console.log('\n========== 管理员登录请求开始 ==========');
+    console.log('📥 收到登录请求:', {
+      username: username ? `${username.substring(0, 3)}***` : undefined,
+      email: email ? `${email.substring(0, 3)}***` : undefined,
+      hasPassword: !!password
+    });
+    
     // 验证输入
     if (!password) {
+      console.log('❌ 密码为空');
       return res.status(400).json({
         success: false,
         message: '密码是必填项'
@@ -114,6 +124,7 @@ router.post('/login', async (req, res) => {
     
     // 用户名或邮箱至少需要一个
     if (!username && !email) {
+      console.log('❌ 用户名和邮箱都为空');
       return res.status(400).json({
         success: false,
         message: '请输入用户名或邮箱'
@@ -121,68 +132,206 @@ router.post('/login', async (req, res) => {
     }
     
     // 构建查询条件：支持用户名或邮箱登录
+    // 用户名去除空格，不区分大小写查询（与普通用户登录保持一致）
     const query = {};
     if (username) {
-      query.username = username;
-    } else if (email) {
-      query.email = email;
-    }
-    
-    // 查找用户
-    const user = await AdminUser.findOne(query).select('+password');
-    if (!user) {
-      return res.status(401).json({
-        success: false,
-        message: '用户名或密码不正确'
+      const trimmedUsername = username.trim();
+      console.log('🔍 查询用户名:', trimmedUsername);
+      console.log('🔍 先尝试精确匹配...');
+      
+      // 先尝试精确匹配（在 users-ht 集合中查找）
+      let user = await getAdminUser().findOne({ username: trimmedUsername }).select('+password');
+      
+      // 如果精确匹配失败，尝试不区分大小写查询（在 users-ht 集合中）
+      if (!user) {
+        console.log('🔍 精确匹配失败，尝试不区分大小写查询（users-ht）...');
+        const escapedUsername = trimmedUsername.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const regexQuery = { username: { $regex: new RegExp(`^${escapedUsername}$`, 'i') } };
+        console.log('🔍 正则查询条件:', `^${escapedUsername}$`);
+        user = await getAdminUser().findOne(regexQuery).select('+password');
+      }
+      
+      // 如果在 users-ht 中找不到，尝试在 users 集合中查找（允许普通用户登录管理员后台）
+      if (!user) {
+        console.log('🔍 users-ht 集合中未找到，尝试在 users 集合中查找...');
+        const User = mongoose.model('User');
+        
+        // 先精确匹配
+        user = await User.findOne({ username: trimmedUsername }).select('+password');
+        
+        // 如果精确匹配失败，尝试不区分大小写
+        if (!user) {
+          const escapedUsername = trimmedUsername.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const regexQuery = { username: { $regex: new RegExp(`^${escapedUsername}$`, 'i') } };
+          user = await User.findOne(regexQuery).select('+password');
+        }
+        
+        if (user) {
+          console.log('✅ 在 users 集合中找到用户（普通用户，允许登录管理员后台）');
+        }
+      }
+      
+      if (!user) {
+        console.log('❌ 用户不存在（users-ht 和 users 集合中都未找到）');
+        console.log('========== 管理员登录请求结束（用户不存在）==========\n');
+        return res.status(401).json({
+          success: false,
+          message: '用户名或密码不正确'
+        });
+      }
+      
+      // 找到用户，继续后续验证
+      console.log('✅ 找到用户:', {
+        id: user._id,
+        username: user.username,
+        status: user.status,
+        hasPassword: !!user.password
       });
-    }
-    
-    // 检查用户状态
-    if (user.status !== 'active') {
-      return res.status(401).json({
-        success: false,
-        message: '用户账号已被禁用'
-      });
-    }
-    
-    // 验证密码
-    const isMatch = await user.comparePassword(password);
-    if (!isMatch) {
-      return res.status(401).json({
-        success: false,
-        message: '用户名或密码不正确'
-      });
-    }
-    
-    // 更新最后登录时间
-    user.lastLogin = Date.now();
-    await user.save();
-    
-    // 生成JWT token
-    const token = jwt.sign(
-      {
-        userId: user._id
-      },
-      process.env.JWT_SECRET || 'your-secret-key',
-      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
-    );
-    
-    // 返回用户信息（兼容 vue3-ts 前端的 auth store）
-    const userPayload = {
-      id: user._id,
-      username: user.username,
-      email: user.email,
-      status: user.status,
-      lastLogin: user.lastLogin
-    };
+      
+      // 检查用户状态
+      if (user.status !== 'active') {
+        console.log('❌ 用户状态异常:', user.status);
+        console.log('========== 管理员登录请求结束（用户状态异常）==========\n');
+        return res.status(401).json({
+          success: false,
+          message: '用户账号已被禁用'
+        });
+      }
+      
+      // 验证密码
+      console.log('🔐 开始验证密码...');
+      const isMatch = await user.comparePassword(password);
+      if (!isMatch) {
+        console.log('❌ 密码验证失败');
+        console.log('========== 管理员登录请求结束（密码错误）==========\n');
+        return res.status(401).json({
+          success: false,
+          message: '用户名或密码不正确'
+        });
+      }
+      
+      console.log('✅ 密码验证成功');
+      
+      // 更新最后登录时间
+      user.lastLogin = Date.now();
+      await user.save();
+      
+      // 生成JWT token
+      const token = jwt.sign(
+        {
+          userId: user._id
+        },
+        process.env.JWT_SECRET || 'your-secret-key',
+        { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
+      );
+      
+      // 返回用户信息（兼容 vue3-ts 前端的 auth store）
+      const userPayload = {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+        status: user.status,
+        lastLogin: user.lastLogin
+      };
 
-    res.json({
-      success: true,
-      message: '登录成功！',
-      token,
-      data: userPayload,
-      user: userPayload
-    });
+      console.log('✅ 管理员登录成功:', {
+        username: user.username,
+        userId: user._id
+      });
+      console.log('========== 管理员登录请求结束（成功）==========\n');
+
+      res.json({
+        success: true,
+        message: '登录成功！',
+        token,
+        data: userPayload,
+        user: userPayload
+      });
+      return;
+    } else if (email) {
+      // 邮箱登录
+      const trimmedEmail = email.toLowerCase().trim();
+      console.log('🔍 查询邮箱:', trimmedEmail);
+      
+      const user = await getAdminUser().findOne({ email: trimmedEmail }).select('+password');
+      
+      if (!user) {
+        console.log('❌ 用户不存在（邮箱登录）');
+        console.log('========== 管理员登录请求结束（用户不存在）==========\n');
+        return res.status(401).json({
+          success: false,
+          message: '用户名或密码不正确'
+        });
+      }
+      
+      console.log('✅ 找到用户（邮箱登录）:', {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+        status: user.status
+      });
+      
+      // 检查用户状态
+      if (user.status !== 'active') {
+        console.log('❌ 用户状态异常:', user.status);
+        console.log('========== 管理员登录请求结束（用户状态异常）==========\n');
+        return res.status(401).json({
+          success: false,
+          message: '用户账号已被禁用'
+        });
+      }
+      
+      // 验证密码
+      console.log('🔐 开始验证密码（邮箱登录）...');
+      const isMatch = await user.comparePassword(password);
+      if (!isMatch) {
+        console.log('❌ 密码验证失败（邮箱登录）');
+        console.log('========== 管理员登录请求结束（密码错误）==========\n');
+        return res.status(401).json({
+          success: false,
+          message: '用户名或密码不正确'
+        });
+      }
+      
+      console.log('✅ 密码验证成功（邮箱登录）');
+      
+      // 更新最后登录时间
+      user.lastLogin = Date.now();
+      await user.save();
+      
+      // 生成JWT token
+      const token = jwt.sign(
+        {
+          userId: user._id
+        },
+        process.env.JWT_SECRET || 'your-secret-key',
+        { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
+      );
+      
+      // 返回用户信息
+      const userPayload = {
+        id: user._id,
+        username: user.username,
+        email: user.email,
+        status: user.status,
+        lastLogin: user.lastLogin
+      };
+
+      console.log('✅ 管理员登录成功（邮箱登录）:', {
+        username: user.username,
+        userId: user._id
+      });
+      console.log('========== 管理员登录请求结束（成功）==========\n');
+
+      res.json({
+        success: true,
+        message: '登录成功！',
+        token,
+        data: userPayload,
+        user: userPayload
+      });
+      return;
+    }
   } catch (error) {
     console.error('❌ 管理员登录接口发生错误:', error);
     res.status(500).json({
@@ -205,7 +354,7 @@ router.get('/me', authenticate, async (req, res) => {
       });
     }
     
-    const user = await AdminUser.findById(req.user.id);
+    const user = await getAdminUser().findById(req.user.id);
     if (!user) {
       return res.status(404).json({
         success: false,

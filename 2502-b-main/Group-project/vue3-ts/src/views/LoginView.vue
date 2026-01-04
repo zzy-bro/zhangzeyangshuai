@@ -185,9 +185,18 @@ const handleLogin = async () => {
     const redirect = (route.query.redirect as string) || '/'
     router.push(redirect)
   } catch (error: unknown) {
-    const errorMsg =
-      error instanceof Error ? error.message : '登录失败，请检查用户名和密码'
+    let errorMsg = '登录失败，请检查用户名和密码'
+    
+    if (error instanceof Error) {
+      errorMsg = error.message
+      // 如果是连接错误，提供更详细的提示
+      if (error.message.includes('无法连接到后端服务器') || error.message.includes('Failed to fetch')) {
+        errorMsg = '无法连接到后端服务器，请确保后端服务已启动（默认端口：3000）'
+      }
+    }
+    
     errorMessage.value = errorMsg
+    console.error('登录错误:', error)
   } finally {
     loading.value = false
   }
