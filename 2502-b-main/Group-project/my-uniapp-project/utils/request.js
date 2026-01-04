@@ -12,10 +12,19 @@ const BASE_URL = 'http://localhost:3000/api'; // 后端API基础地址
  * @param {String} options.method 请求方法 GET/POST/PUT/DELETE
  * @param {Object} options.data 请求数据
  * @param {Boolean} options.needAuth 是否需要认证（默认true）
+ * @param {Boolean} options.showLoading 是否显示加载提示（默认true）
+ * @param {Boolean} options.showError 是否显示错误提示（默认true）
  */
 export function request(options) {
   return new Promise((resolve, reject) => {
-    const { url, method = 'GET', data = {}, needAuth = true } = options;
+    const { 
+      url, 
+      method = 'GET', 
+      data = {}, 
+      needAuth = true,
+      showLoading = true,
+      showError = true
+    } = options;
 
     // 获取token
     let token = '';
@@ -35,11 +44,13 @@ export function request(options) {
       header['Authorization'] = `Bearer ${token}`;
     }
 
-    // 显示加载提示
-    uni.showLoading({
-      title: '处理中...',
-      mask: true,
-    });
+    // 显示加载提示（可选）
+    if (showLoading) {
+      uni.showLoading({
+        title: '处理中...',
+        mask: true,
+      });
+    }
 
     uni.request({
       url: BASE_URL + url,
@@ -47,7 +58,9 @@ export function request(options) {
       data: data,
       header: header,
       success: (res) => {
-        uni.hideLoading();
+        if (showLoading) {
+          uni.hideLoading();
+        }
 
         // HTTP状态码检查
         if (res.statusCode === 200 || res.statusCode === 201) {
@@ -57,11 +70,13 @@ export function request(options) {
           if (result.success === false) {
             // 业务失败
             const errorMsg = result.message || '请求失败';
-            uni.showToast({
-              title: errorMsg,
-              icon: 'none',
-              duration: 2000,
-            });
+            if (showError) {
+              uni.showToast({
+                title: errorMsg,
+                icon: 'none',
+                duration: 2000,
+              });
+            }
             reject(result);
           } else {
             // 成功
@@ -70,10 +85,15 @@ export function request(options) {
         } else if (res.statusCode === 401) {
           // 未授权，清除token并跳转登录
           uni.removeStorageSync('token');
-          uni.showToast({
-            title: '登录已过期，请重新登录',
-            icon: 'none',
-          });
+          uni.removeStorageSync('userInfo');
+          uni.removeStorageSync('userProfile');
+          uni.removeStorageSync('currentUserId');
+          if (showError) {
+            uni.showToast({
+              title: '登录已过期，请重新登录',
+              icon: 'none',
+            });
+          }
           setTimeout(() => {
             uni.reLaunch({
               url: '/pages/login/login',
@@ -83,21 +103,28 @@ export function request(options) {
         } else {
           // 其他HTTP错误
           const errorMsg = res.data?.message || `请求失败(${res.statusCode})`;
-          uni.showToast({
-            title: errorMsg,
-            icon: 'none',
-          });
+          if (showError) {
+            uni.showToast({
+              title: errorMsg,
+              icon: 'none',
+            });
+          }
           reject(res.data);
         }
       },
       fail: (err) => {
-        uni.hideLoading();
+        if (showLoading) {
+          uni.hideLoading();
+        }
         console.error('请求失败:', err);
-        uni.showToast({
-          title: '网络请求失败，请检查网络连接',
-          icon: 'none',
-          duration: 2000,
-        });
+        const errorMsg = err.errMsg || '网络请求失败，请检查网络连接';
+        if (showError) {
+          uni.showToast({
+            title: errorMsg.includes('timeout') ? '请求超时，请重试' : '网络请求失败，请检查网络连接',
+            icon: 'none',
+            duration: 2000,
+          });
+        }
         reject(err);
       },
     });

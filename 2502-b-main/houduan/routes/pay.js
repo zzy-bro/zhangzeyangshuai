@@ -1,19 +1,32 @@
 const express = require('express');
-const AlipaySdk = require('alipay-sdk').default;
+const { AlipaySdk } = require('alipay-sdk');
 
 const router = express.Router();
 
 // ============= 最基础的沙箱支付配置 =============
-// 简单创建 Alipay SDK 实例，仅设置必要参数和一个适中的超时时间
-const alipaySdk = new AlipaySdk({
-  appId: process.env.ALIPAY_APP_ID,
-  privateKey: process.env.ALIPAY_APP_PRIVATE_KEY,
-  signType: process.env.ALIPAY_SIGN_TYPE || 'RSA2',
-  gateway: process.env.ALIPAY_GATEWAY_URL || 'https://openapi.alipaydev.com/gateway.do',
-  alipayPublicKey: process.env.ALIPAY_PUBLIC_KEY,
-  charset: process.env.ALIPAY_CHARSET || 'utf-8',
-  timeout: 30000, // 30 秒，给支付宝服务器足够的响应时间
-});
+// 检查支付宝配置是否完整
+const hasAlipayConfig = process.env.ALIPAY_APP_ID && process.env.ALIPAY_APP_PRIVATE_KEY;
+
+// 只有在配置完整时才初始化 Alipay SDK
+let alipaySdk = null;
+if (hasAlipayConfig) {
+  try {
+    alipaySdk = new AlipaySdk({
+      appId: process.env.ALIPAY_APP_ID,
+      privateKey: process.env.ALIPAY_APP_PRIVATE_KEY,
+      signType: process.env.ALIPAY_SIGN_TYPE || 'RSA2',
+      gateway: process.env.ALIPAY_GATEWAY_URL || 'https://openapi.alipaydev.com/gateway.do',
+      alipayPublicKey: process.env.ALIPAY_PUBLIC_KEY,
+      charset: process.env.ALIPAY_CHARSET || 'utf-8',
+      timeout: 30000, // 30 秒，给支付宝服务器足够的响应时间
+    });
+    console.log('✅ 支付宝 SDK 初始化成功');
+  } catch (error) {
+    console.warn('⚠️  支付宝 SDK 初始化失败:', error.message);
+  }
+} else {
+  console.warn('⚠️  支付宝配置不完整，支付功能将不可用。请配置 ALIPAY_APP_ID 和 ALIPAY_APP_PRIVATE_KEY');
+}
 
 // 获取当前服务的基础地址（用于拼接回调地址）
 function getBaseUrl(req) {
@@ -148,8 +161,42 @@ function extractPayUrlFromError(sdkError) {
  */
 // 为方便沙箱测试，这里不做登录校验
 router.post('/alipay/createOrder', async (req, res) => {
+  const { amount, subject, appointmentId, isMobile, useMock = false } = req.body || {};
+  
+  // 如果请求使用模拟支付，或者支付宝SDK未配置，使用模拟支付
+  const shouldUseMock = useMock || process.env.USE_MOCK_PAYMENT === 'true' || !alipaySdk;
+  
+  if (shouldUseMock) {
+    console.log('🎭 使用模拟支付（支付宝沙箱不可用或未配置）');
+    const totalAmount = Number(amount).toFixed(2);
+    const outTradeNo = `MOCK${Date.now()}${Math.floor(Math.random() * 10000)
+      .toString()
+      .padStart(4, '0')}`;
+    
+    // 返回模拟支付页面URL
+    const baseUrl = getBaseUrl(req);
+    const mockPayUrl = `${baseUrl}/api/pay/mock/pay?outTradeNo=${outTradeNo}&amount=${totalAmount}&subject=${encodeURIComponent(subject || '预约就诊费用')}&appointmentId=${appointmentId || ''}`;
+    
+    return res.json({
+      success: true,
+      message: '创建模拟支付订单成功',
+      payUrl: mockPayUrl,
+      outTradeNo,
+      payMethod: 'mock',
+      isMobile: isMobile !== undefined ? isMobile : isMobileDevice(req),
+      isMock: true
+    });
+  }
+  
+  // 检查支付宝配置是否完整
+  if (!alipaySdk) {
+    return res.status(503).json({
+      success: false,
+      message: '支付宝支付功能未配置，请配置 ALIPAY_APP_ID 和 ALIPAY_APP_PRIVATE_KEY 环境变量'
+    });
+  }
+  
   try {
-    const { amount, subject, appointmentId, isMobile } = req.body || {};
 
     if (!amount || Number.isNaN(Number(amount))) {
       return res.status(400).json({
@@ -187,31 +234,21 @@ router.post('/alipay/createOrder', async (req, res) => {
       };
 
       try {
-        // 优先使用 exec 方法配合 GET，直接返回 URL 而不是 HTML form
-        console.log('🔄 移动端：使用 exec 方法获取支付URL...');
-        payUrl = await alipaySdk.exec(
-          payMethod,
-          {
+        // 使用 pageExecute 方法配合 GET，直接返回 URL
+        console.log('🔄 移动端：使用 pageExecute 方法获取支付URL...');
+        payUrl = alipaySdk.pageExecute(payMethod, 'GET', {
             notify_url: notifyUrl,
             return_url: returnUrl,
             quit_url: returnUrl,
             bizContent,
-          },
-          { method: 'GET' }
-        );
-        console.log('✅ 移动端支付URL生成成功（exec方法）');
+        });
+        console.log('✅ 移动端支付URL生成成功（pageExecute方法）');
       } catch (execError) {
-        console.warn('⚠️ exec方法失败，尝试从错误中提取URL或使用pageExec...');
-        // 尝试从错误对象中提取完整URL
-        const fallbackUrl = extractPayUrlFromError(execError);
-        if (fallbackUrl && fallbackUrl.includes('gateway.do') && fallbackUrl.includes('?')) {
-          console.warn('✅ 从错误中提取到完整URL:', fallbackUrl.substring(0, 100) + '...');
-          payUrl = fallbackUrl;
-        } else {
-          // 如果提取不到，尝试使用 pageExec（返回HTML form，需要前端处理）
+        console.warn('⚠️ pageExecute GET方法失败，尝试使用POST方法生成表单...');
+        // 如果GET方法失败，尝试使用POST方法生成HTML表单
           try {
-            console.log('🔄 尝试使用 pageExec 方法（返回HTML form）...');
-            const htmlForm = await alipaySdk.pageExec(payMethod, {
+          console.log('🔄 尝试使用 pageExecute POST 方法（返回HTML form）...');
+          const htmlForm = alipaySdk.pageExecute(payMethod, 'POST', {
               notify_url: notifyUrl,
               return_url: returnUrl,
               quit_url: returnUrl,
@@ -237,9 +274,8 @@ router.post('/alipay/createOrder', async (req, res) => {
               throw new Error('无法从HTML form中提取支付URL');
             }
           } catch (pageExecError) {
-            console.error('❌ pageExec方法也失败:', pageExecError?.message);
+          console.error('❌ pageExecute POST方法也失败:', pageExecError?.message);
             throw execError; // 抛出原始错误
-          }
         }
       }
     } else {
@@ -256,30 +292,20 @@ router.post('/alipay/createOrder', async (req, res) => {
       };
 
       try {
-        // 优先使用 exec 方法配合 GET，直接返回 URL 而不是 HTML form
-        console.log('🔄 PC端：使用 exec 方法获取支付URL...');
-        payUrl = await alipaySdk.exec(
-          payMethod,
-          {
+        // 使用 pageExecute 方法配合 GET，直接返回 URL
+        console.log('🔄 PC端：使用 pageExecute 方法获取支付URL...');
+        payUrl = alipaySdk.pageExecute(payMethod, 'GET', {
             notify_url: notifyUrl,
             return_url: returnUrl,
             bizContent,
-          },
-          { method: 'GET' }
-        );
-        console.log('✅ PC端支付URL生成成功（exec方法）');
+        });
+        console.log('✅ PC端支付URL生成成功（pageExecute方法）');
       } catch (execError) {
-        console.warn('⚠️ exec方法失败，尝试从错误中提取URL或使用pageExec...');
-        // 尝试从错误对象中提取完整URL
-        const fallbackUrl = extractPayUrlFromError(execError);
-        if (fallbackUrl && fallbackUrl.includes('gateway.do') && fallbackUrl.includes('?')) {
-          console.warn('✅ 从错误中提取到完整URL:', fallbackUrl.substring(0, 100) + '...');
-          payUrl = fallbackUrl;
-        } else {
-          // 如果提取不到，尝试使用 pageExec（返回HTML form，需要前端处理）
+        console.warn('⚠️ pageExecute GET方法失败，尝试使用POST方法生成表单...');
+        // 如果GET方法失败，尝试使用POST方法生成HTML表单
           try {
-            console.log('🔄 尝试使用 pageExec 方法（返回HTML form）...');
-            const htmlForm = await alipaySdk.pageExec(payMethod, {
+          console.log('🔄 尝试使用 pageExecute POST 方法（返回HTML form）...');
+          const htmlForm = alipaySdk.pageExecute(payMethod, 'POST', {
               notify_url: notifyUrl,
               return_url: returnUrl,
               bizContent,
@@ -304,9 +330,8 @@ router.post('/alipay/createOrder', async (req, res) => {
               throw new Error('无法从HTML form中提取支付URL');
             }
           } catch (pageExecError) {
-            console.error('❌ pageExec方法也失败:', pageExecError?.message);
+          console.error('❌ pageExecute POST方法也失败:', pageExecError?.message);
             throw execError; // 抛出原始错误
-          }
         }
       }
     }
@@ -357,10 +382,66 @@ router.post('/alipay/createOrder', async (req, res) => {
     });
   } catch (error) {
     console.error('创建支付宝订单失败:', error);
+    console.error('错误详情:', {
+      message: error.message,
+      code: error.code,
+      statusCode: error.statusCode,
+      response: error.response?.status,
+      stack: error.stack?.substring(0, 200)
+    });
+    
+    // 检测各种可能的错误情况，自动降级到模拟支付
+    const errorMessage = (error.message || '').toLowerCase();
+    const errorCode = error.code || '';
+    const statusCode = error.statusCode || error.response?.status || '';
+    
+    const isGatewayError = 
+      errorMessage.includes('502') || 
+      errorMessage.includes('503') || 
+      errorMessage.includes('bad gateway') ||
+      errorMessage.includes('service unavailable') ||
+      errorMessage.includes('timeout') ||
+      errorMessage.includes('econnrefused') ||
+      errorMessage.includes('enotfound') ||
+      errorMessage.includes('network') ||
+      errorCode.includes('ECONNREFUSED') ||
+      errorCode.includes('ETIMEDOUT') ||
+      errorCode.includes('ENOTFOUND') ||
+      statusCode === 502 ||
+      statusCode === 503 ||
+      statusCode === 504;
+    
+    // 如果检测到网关错误或网络错误，自动降级到模拟支付
+    if (isGatewayError) {
+      console.log('⚠️ 支付宝沙箱不可用（错误类型：' + (errorMessage || errorCode || statusCode) + '），自动切换到模拟支付');
+      const totalAmount = Number(amount).toFixed(2);
+      const outTradeNo = `MOCK${Date.now()}${Math.floor(Math.random() * 10000)
+        .toString()
+        .padStart(4, '0')}`;
+      
+      const baseUrl = getBaseUrl(req);
+      const mockPayUrl = `${baseUrl}/api/pay/mock/pay?outTradeNo=${outTradeNo}&amount=${totalAmount}&subject=${encodeURIComponent(subject || '预约就诊费用')}&appointmentId=${appointmentId || ''}`;
+      
+      return res.json({
+        success: true,
+        message: '支付宝沙箱不可用，已自动切换到模拟支付',
+        payUrl: mockPayUrl,
+        outTradeNo,
+        payMethod: 'mock',
+        isMobile: isMobileDevice_,
+        isMock: true,
+        fallback: true,
+        originalError: errorMessage || errorCode || 'Unknown error'
+      });
+    }
+    
+    // 其他错误，返回错误信息
     return res.status(500).json({
       success: false,
       message: '创建支付宝订单失败',
-      error: error.message,
+      error: error.message || '未知错误',
+      code: error.code,
+      hint: '如果支付宝沙箱持续不可用，可以设置环境变量 USE_MOCK_PAYMENT=true 强制使用模拟支付'
     });
   }
 });
@@ -491,6 +572,149 @@ router.post('/alipay/notify', express.urlencoded({ extended: false }), (req, res
   // 按照支付宝文档，这里应该做：签名校验、订单状态更新等
   // 为了演示，先直接返回 success
   res.send('success');
+});
+
+// ============= 模拟支付功能（用于开发测试，当支付宝沙箱不可用时） =============
+
+// 模拟支付页面
+router.get('/mock/pay', (req, res) => {
+  const { outTradeNo, amount, subject, appointmentId } = req.query;
+  const frontendUrl = process.env.FRONTEND_APPOINTMENTS_URL || 'http://localhost:5173/#/pages/mine/appointments';
+  const returnUrl = `${frontendUrl}?from=mockpay&status=success&out_trade_no=${outTradeNo || ''}`;
+  
+  const isMobile = isMobileDevice(req);
+  
+  res.send(`<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>模拟支付 - 测试环境</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { 
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; 
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+    .container {
+      background: #fff;
+      border-radius: ${isMobile ? '20px' : '12px'};
+      padding: ${isMobile ? '40px 30px' : '30px 24px'};
+      box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+      max-width: ${isMobile ? '90%' : '500px'};
+      width: 100%;
+      text-align: center;
+    }
+    .mock-badge {
+      background: #ff9800;
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 12px;
+      display: inline-block;
+      margin-bottom: 20px;
+      font-weight: 600;
+    }
+    .amount {
+      font-size: ${isMobile ? '48px' : '36px'};
+      font-weight: 700;
+      color: #333;
+      margin: 20px 0;
+    }
+    .subject {
+      font-size: ${isMobile ? '18px' : '16px'};
+      color: #666;
+      margin-bottom: 30px;
+    }
+    .info {
+      background: #f5f5f5;
+      border-radius: 8px;
+      padding: 15px;
+      margin: 20px 0;
+      text-align: left;
+      font-size: 14px;
+      color: #666;
+    }
+    .info-item {
+      margin: 8px 0;
+    }
+    .info-label {
+      color: #999;
+      margin-right: 10px;
+    }
+    .pay-button {
+      width: 100%;
+      padding: ${isMobile ? '16px' : '14px'};
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: #fff;
+      border: none;
+      border-radius: ${isMobile ? '25px' : '8px'};
+      font-size: ${isMobile ? '18px' : '16px'};
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 20px;
+      transition: transform 0.2s;
+    }
+    .pay-button:active {
+      transform: scale(0.98);
+    }
+    .warning {
+      background: #fff3cd;
+      border: 1px solid #ffc107;
+      border-radius: 8px;
+      padding: 12px;
+      margin-top: 20px;
+      font-size: 12px;
+      color: #856404;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="mock-badge">🎭 模拟支付 - 测试环境</div>
+    <div class="amount">¥${amount || '0.00'}</div>
+    <div class="subject">${subject || '预约就诊费用'}</div>
+    
+    <div class="info">
+      <div class="info-item">
+        <span class="info-label">订单号:</span>
+        <span>${outTradeNo || 'N/A'}</span>
+      </div>
+      ${appointmentId ? `<div class="info-item">
+        <span class="info-label">预约ID:</span>
+        <span>${appointmentId}</span>
+      </div>` : ''}
+      <div class="info-item">
+        <span class="info-label">支付方式:</span>
+        <span>模拟支付（测试用）</span>
+      </div>
+    </div>
+    
+    <button class="pay-button" onclick="handlePay()">确认支付（模拟）</button>
+    
+    <div class="warning">
+      ⚠️ 这是模拟支付页面，仅用于开发测试。实际生产环境请使用真实的支付宝支付。
+    </div>
+  </div>
+  
+  <script>
+    function handlePay() {
+      const button = document.querySelector('.pay-button');
+      button.textContent = '支付中...';
+      button.disabled = true;
+      
+      setTimeout(() => {
+        window.location.href = '${returnUrl}';
+      }, 1000);
+    }
+  </script>
+</body>
+</html>`);
 });
 
 module.exports = router;

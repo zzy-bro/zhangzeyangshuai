@@ -347,12 +347,222 @@ const handleAccountLogin = async () => {
   loading.value = true
   
   try {
+    // 去除用户名和密码的前后空格
+    const trimmedUsername = accountForm.value.username ? accountForm.value.username.trim() : '';
+    const trimmedPassword = accountForm.value.password ? accountForm.value.password.trim() : '';
+    
+    console.log('📤 发送登录请求:', {
+      username: trimmedUsername ? `${trimmedUsername.substring(0, 3)}***` : '(空)',
+      passwordLength: trimmedPassword.length,
+      hasUsername: !!trimmedUsername,
+      hasPassword: !!trimmedPassword
+    });
+    
     const res = await request({
       url: '/auth/login',
       method: 'POST',
       data: {
-        username: accountForm.value.username,
-        password: accountForm.value.password
+        username: trimmedUsername,
+        password: trimmedPassword
+      },
+      needAuth: false,
+      showLoading: true,
+      showError: false // 手动处理错误提示
+    })
+    
+    if (res.success && res.token) {
+      // 保存token
+      uni.setStorageSync('token', res.token)
+      
+      // 保存用户信息（如果有）
+      if (res.data) {
+        // 统一保存为对象，方便后续直接读取
+        uni.setStorageSync('userInfo', res.data)
+
+        // 以用户ID（或用户名）作为 key，实现"每个用户一份资料"
+        const userId = res.data.id || res.data._id || res.data.userId || res.data.username
+        try {
+          // 读取现有的所有用户资料映射
+          const allProfiles = uni.getStorageSync('userProfilesById') || {}
+
+          // 优先使用后端返回的数据库数据，其次使用本地缓存，最后用默认值
+          let profile = allProfiles[userId] || {
+            avatarUrl: 'https://dummyimage.com/200x200/4a90e2/ffffff&text=Avatar',
+            nickname: res.data.username || '用户昵称',
+            gender: '保密',
+            phone: '',
+            authStatus: '未认证',
+            realname: '',
+            idCard: ''
+          }
+
+          // 用后端返回的数据库数据更新本地资料（数据库数据优先）
+          if (res.data.avatarUrl !== undefined && res.data.avatarUrl !== null) {
+            profile.avatarUrl = res.data.avatarUrl || profile.avatarUrl || 'https://dummyimage.com/200x200/4a90e2/ffffff&text=Avatar'
+          }
+          if (res.data.nickname !== undefined && res.data.nickname !== null) {
+            profile.nickname = res.data.nickname || profile.nickname || res.data.username || '用户昵称'
+          }
+          if (res.data.gender !== undefined && res.data.gender !== null) {
+            profile.gender = res.data.gender || profile.gender || '保密'
+          }
+          if (res.data.phone !== undefined && res.data.phone !== null) {
+            profile.phone = res.data.phone || profile.phone || ''
+          }
+          if (res.data.authStatus !== undefined && res.data.authStatus !== null) {
+            profile.authStatus = res.data.authStatus || profile.authStatus || '未认证'
+          }
+          if (res.data.realname !== undefined && res.data.realname !== null) {
+            profile.realname = res.data.realname || profile.realname || ''
+          }
+          if (res.data.idCard !== undefined && res.data.idCard !== null) {
+            profile.idCard = res.data.idCard || profile.idCard || ''
+          }
+
+          // 确保昵称至少是当前用户名
+          if (!profile.nickname) {
+            profile.nickname = res.data.username || '用户昵称'
+          }
+
+          // 写回映射与当前用户标记
+          allProfiles[userId] = profile
+          uni.setStorageSync('userProfilesById', allProfiles)
+          uni.setStorageSync('currentUserId', userId)
+
+          // 同步到全局数据，便于各页面使用
+          const app = getApp && getApp()
+          if (app && app.globalData) {
+            app.globalData.userInfo = res.data
+            app.globalData.userProfile = profile
+          }
+
+          // 兼容旧逻辑：同时保留一份当前用户的 userProfile
+          uni.setStorageSync('userProfile', profile)
+
+          console.log('✅ 登录成功，已同步用户资料:', {
+            userId,
+            avatarUrl: profile.avatarUrl ? '已设置' : '未设置',
+            nickname: profile.nickname,
+            gender: profile.gender,
+            phone: profile.phone || '未设置'
+          })
+        } catch (e) {
+          console.warn('同步登录用户信息到全局失败:', e)
+        }
+      }
+      
+      uni.showToast({
+        title: '登录成功！',
+        icon: 'success',
+        duration: 1500
+      })
+      
+      // 延迟跳转，让用户看到成功提示
+      setTimeout(() => {
+        // 跳转到首页（tabBar页面需要使用switchTab）
+        uni.switchTab({
+          url: '/pages/index/index',
+          success: () => {
+            console.log('跳转到首页成功')
+          },
+          fail: (err) => {
+            console.error('跳转失败:', err)
+            // 如果switchTab失败，尝试使用reLaunch
+            uni.reLaunch({
+              url: '/pages/index/index'
+            })
+          }
+        })
+      }, 500)
+    } else {
+      errorMessage.value = res.message || '登录失败，请重试'
+      uni.showToast({
+        title: res.message || '登录失败，请重试',
+        icon: 'none',
+        duration: 2000
+      })
+    }
+  } catch (error) {
+    console.error('登录失败:', error)
+    // 处理不同类型的错误
+    let errorMsg = '登录失败，请检查网络连接'
+    
+    if (error.message) {
+      errorMsg = error.message
+    } else if (error.msg) {
+      errorMsg = error.msg
+    } else if (error.errMsg) {
+      // uni.request 的 fail 错误
+      if (error.errMsg.includes('timeout')) {
+        errorMsg = '请求超时，请检查网络连接'
+      } else if (error.errMsg.includes('fail')) {
+        errorMsg = '网络请求失败，请检查后端服务是否正常运行（http://localhost:3000）'
+      } else {
+        errorMsg = error.errMsg
+      }
+    } else if (typeof error === 'string') {
+      errorMsg = error
+    }
+    
+    errorMessage.value = errorMsg
+    uni.showToast({
+      title: errorMsg,
+      icon: 'none',
+      duration: 2000
+    })
+  } finally {
+    loading.value = false
+  }
+}
+
+// 手机号登录
+const handlePhoneLogin = async () => {
+  // 清空错误信息
+  errorMessage.value = ''
+  
+  // 验证输入
+  if (!phoneForm.value.phone || !phoneForm.value.code) {
+    errorMessage.value = '请输入手机号和验证码'
+    uni.showToast({
+      title: '请输入手机号和验证码',
+      icon: 'none',
+      duration: 2000
+    })
+    return
+  }
+  
+  // 验证手机号格式
+  const phoneRegex = /^1[3-9]\d{9}$/
+  if (!phoneRegex.test(phoneForm.value.phone)) {
+    errorMessage.value = '请输入正确的手机号'
+    uni.showToast({
+      title: '请输入正确的手机号',
+      icon: 'none',
+      duration: 2000
+    })
+    return
+  }
+  
+  // 验证验证码格式
+  if (phoneForm.value.code.length !== 6) {
+    errorMessage.value = '验证码为6位数字'
+    uni.showToast({
+      title: '验证码为6位数字',
+      icon: 'none',
+      duration: 2000
+    })
+    return
+  }
+  
+  loading.value = true
+  
+  try {
+    const res = await request({
+      url: '/auth/login-by-code',
+      method: 'POST',
+      data: {
+        phone: phoneForm.value.phone,
+        code: phoneForm.value.code
       },
       needAuth: false
     })
@@ -411,16 +621,6 @@ const handleAccountLogin = async () => {
   }
 }
 
-// 手机号登录
-const handlePhoneLogin = () => {
-  // TODO: 实现手机号登录逻辑
-  console.log('手机号登录', phoneForm.value)
-  loading.value = true
-  setTimeout(() => {
-    loading.value = false
-  }, 1000)
-}
-
 // 一键登录
 const handleQuickLogin = () => {
   // TODO: 实现一键登录逻辑
@@ -436,16 +636,87 @@ const handleQuickLogin = () => {
 }
 
 // 发送验证码
-const handleSendCode = () => {
-  // TODO: 实现发送验证码逻辑
-  console.log('发送验证码', phoneForm.value.phone)
-  countdown.value = 60
-  const timer = setInterval(() => {
-    countdown.value--
-    if (countdown.value <= 0) {
-      clearInterval(timer)
+const handleSendCode = async () => {
+  // 验证手机号格式
+  if (!phoneForm.value.phone) {
+    uni.showToast({
+      title: '请输入手机号',
+      icon: 'none',
+      duration: 2000
+    })
+    return
+  }
+  
+  const phoneRegex = /^1[3-9]\d{9}$/
+  if (!phoneRegex.test(phoneForm.value.phone)) {
+    uni.showToast({
+      title: '请输入正确的手机号',
+      icon: 'none',
+      duration: 2000
+    })
+    return
+  }
+  
+  // 防止重复点击
+  if (countdown.value > 0) {
+    return
+  }
+  
+  loading.value = true
+  
+  try {
+    const res = await request({
+      url: '/auth/send-code',
+      method: 'POST',
+      data: {
+        phone: phoneForm.value.phone,
+        type: 'login'
+      },
+      needAuth: false
+    })
+    
+    if (res.success) {
+      uni.showToast({
+        title: '验证码已发送',
+        icon: 'success',
+        duration: 2000
+      })
+      
+      // 开始倒计时
+      countdown.value = 60
+      const timer = setInterval(() => {
+        countdown.value--
+        if (countdown.value <= 0) {
+          clearInterval(timer)
+        }
+      }, 1000)
+      
+      // 开发环境显示验证码（方便测试）
+      if (res.code) {
+        console.log('验证码（仅开发环境）:', res.code)
+        uni.showModal({
+          title: '验证码（开发环境）',
+          content: `验证码：${res.code}`,
+          showCancel: false
+        })
+      }
+    } else {
+      uni.showToast({
+        title: res.message || '发送失败，请重试',
+        icon: 'none',
+        duration: 2000
+      })
     }
-  }, 1000)
+  } catch (error) {
+    console.error('发送验证码失败:', error)
+    uni.showToast({
+      title: error.message || '发送失败，请检查网络',
+      icon: 'none',
+      duration: 2000
+    })
+  } finally {
+    loading.value = false
+  }
 }
 
 // 注册
