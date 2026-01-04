@@ -129,7 +129,7 @@ console.log(`   ALIPAY_FORMAT: ${process.env.ALIPAY_FORMAT || 'JSON'} ${process.
 // 6. 尝试创建SDK实例验证配置
 console.log('🧪 尝试创建支付宝SDK实例验证配置...');
 try {
-  const AlipaySdk = require('alipay-sdk').default;
+  const { AlipaySdk } = require('alipay-sdk');
   const testSdk = new AlipaySdk({
     appId: process.env.ALIPAY_APP_ID,
     privateKey: process.env.ALIPAY_APP_PRIVATE_KEY,

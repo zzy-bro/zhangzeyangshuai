@@ -28,7 +28,9 @@
       <view class="item" @click="goRealname">
         <text>实名认证</text>
         <view class="right">
-          <text class="desc">{{ authStatus }}</text>
+          <text class="desc" :class="{ 'auth-success': authStatus === '已认证', 'auth-pending': authStatus === '未认证' }">
+            {{ authStatusText }}
+          </text>
           <uni-icons type="arrowright" size="18" color="#c0c4cc"></uni-icons>
         </view>
       </view>
@@ -55,6 +57,8 @@
 </template>
 
 <script>
+import { request } from '@/utils/request.js';
+
 export default {
   data() {
     return {
@@ -69,6 +73,14 @@ export default {
   computed: {
     phoneDesc() {
       return this.phone ? this.phone.replace(/(\d{3})\d{4}(\d{4})/, '$1****$2') : '未绑定';
+    },
+    authStatusText() {
+      // 根据认证状态返回对应的文字
+      if (this.authStatus === '已认证') {
+        return '已认证';
+      } else {
+        return '未认证';
+      }
     }
   },
   onShow() {
@@ -95,13 +107,13 @@ export default {
       profile = app.globalData.userProfile || {};
     }
     
-    // 更新页面数据
-    this.avatarUrl = profile.avatarUrl || this.avatarUrl;
-    this.nickname = profile.nickname || this.nickname;
-    this.gender = profile.gender || this.gender;
+    // 更新页面数据：优先使用后端数据库中的资料，其次使用本地缓存
+    this.avatarUrl = userInfo.avatarUrl || profile.avatarUrl || this.avatarUrl;
+    this.nickname = userInfo.nickname || profile.nickname || this.nickname;
+    this.gender = userInfo.gender || profile.gender || this.gender;
     // 手机号优先使用后端返回的 phone 字段，其次使用本地 profile 中的记录，否则为空
     this.phone = userInfo.phone || profile.phone || '';
-    this.authStatus = profile.authStatus || this.authStatus;
+    this.authStatus = userInfo.authStatus || profile.authStatus || this.authStatus;
     
     // 兜底头像
     if (!this.avatarUrl || this.avatarUrl === '/static/logo.png') {
@@ -135,17 +147,27 @@ export default {
 
       // 1. 先调用后端接口持久化到数据库
       try {
-        const { request } = require('@/utils/api.js');
+        // 准备要发送的数据（确保所有字段都发送，即使是空值）
+        const updateData = {
+          avatarUrl: this.avatarUrl ? String(this.avatarUrl) : '',
+          nickname: this.nickname ? String(this.nickname).trim() : '',
+          gender: this.gender ? String(this.gender) : '保密',
+          phone: this.phone ? String(this.phone).trim() : ''
+        };
+
+        console.log('📤 准备保存到服务器:', {
+          avatarUrl: updateData.avatarUrl ? (updateData.avatarUrl.length > 50 ? `${updateData.avatarUrl.substring(0, 50)}...` : updateData.avatarUrl) : '(空)',
+          nickname: updateData.nickname || '(空)',
+          gender: updateData.gender || '(空)',
+          phone: updateData.phone ? (updateData.phone.length >= 11 ? `${updateData.phone.substring(0, 3)}****${updateData.phone.substring(7)}` : updateData.phone) : '(空)',
+          dataKeys: Object.keys(updateData)
+        });
+
         const res = await request({
           url: '/auth/me',
           method: 'PUT',
-          data: {
-            avatarUrl: this.avatarUrl,
-            nickname: this.nickname,
-            gender: this.gender,
-            phone: this.phone
-          },
-          showLoading: true
+          data: updateData,
+          needAuth: true
         });
 
         if (!res || !res.success) {
@@ -159,14 +181,40 @@ export default {
           avatarUrl: updated.avatarUrl,
           nickname: updated.nickname,
           gender: updated.gender,
-          phone: updated.phone
+          phone: updated.phone,
+          authStatus: updated.authStatus
         };
 
         uni.setStorageSync('userInfo', app.globalData.userInfo);
 
+        // 同时更新本地 userProfile，确保页面显示立即更新
+        const userId = app.globalData.userInfo.id || app.globalData.userInfo._id || app.globalData.userInfo.userId || app.globalData.userInfo.username;
+        if (userId) {
+          const allProfiles = uni.getStorageSync('userProfilesById') || {};
+          allProfiles[userId] = {
+            ...(allProfiles[userId] || {}),
+            avatarUrl: updated.avatarUrl || mergedProfile.avatarUrl,
+            nickname: updated.nickname || mergedProfile.nickname,
+            gender: updated.gender || mergedProfile.gender,
+            phone: updated.phone || mergedProfile.phone,
+            authStatus: updated.authStatus || mergedProfile.authStatus
+          };
+          uni.setStorageSync('userProfilesById', allProfiles);
+          app.globalData.userProfile = allProfiles[userId];
+          uni.setStorageSync('userProfile', allProfiles[userId]);
+        }
+
+        console.log('✅ 服务器返回的更新后数据:', {
+          avatarUrl: updated.avatarUrl ? '已设置' : '未设置',
+          nickname: updated.nickname || '未设置',
+          gender: updated.gender || '未设置',
+          phone: updated.phone || '未设置'
+        });
+
         uni.showToast({
-          title: '已保存到云端',
-          icon: 'success'
+          title: '更新成功',
+          icon: 'success',
+          duration: 2000
         });
       } catch (error) {
         console.error('❌ 保存到服务器失败:', error);
@@ -198,14 +246,30 @@ export default {
     async changeAvatar() {
       uni.chooseImage({
         count: 1,
-        sizeType: ['compressed'],
+        sizeType: ['compressed'], // 使用压缩模式
         sourceType: ['album', 'camera'],
         success: async (res) => {
           if (res.tempFilePaths && res.tempFilePaths.length > 0) {
             const picked = res.tempFilePaths[0];
-            this.avatarUrl = await this.convertToBase64(picked);
-            this.saveProfile();
-            uni.showToast({ title: '头像已更新', icon: 'none' });
+            try {
+              // 压缩图片并转换为 base64
+              const base64 = await this.compressAndConvertToBase64(picked);
+              
+              // 检查大小，如果还是太大，进一步压缩
+              if (base64.length > 500000) { // 如果超过约 500KB
+                console.warn('⚠️ 图片仍然较大，进行二次压缩');
+                this.avatarUrl = await this.compressAndConvertToBase64(picked, 0.3); // 更高质量压缩
+              } else {
+                this.avatarUrl = base64;
+              }
+              
+              console.log('✅ 头像已处理，大小:', (base64.length / 1024).toFixed(2) + 'KB');
+              this.saveProfile();
+              uni.showToast({ title: '头像已更新', icon: 'none' });
+            } catch (error) {
+              console.error('❌ 处理头像失败:', error);
+              uni.showToast({ title: '头像处理失败，请重试', icon: 'none' });
+            }
           }
         }
       });
@@ -257,6 +321,86 @@ export default {
     goRealname() {
       uni.navigateTo({ url: '/pages/settings/realname/realname' });
     },
+    // 压缩图片并转换为 base64
+    async compressAndConvertToBase64(imagePath, quality = 0.7) {
+      return new Promise((resolve, reject) => {
+        if (!imagePath) {
+          return resolve('');
+        }
+        
+        // 已经是 dataURL，直接返回
+        if (imagePath.startsWith('data:')) {
+          return resolve(imagePath);
+        }
+
+        // H5 环境：使用 Canvas 压缩
+        if (typeof window !== 'undefined') {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            
+            // 限制最大尺寸（800x800）
+            const maxSize = 800;
+            let width = img.width;
+            let height = img.height;
+            
+            if (width > height) {
+              if (width > maxSize) {
+                height = (height * maxSize) / width;
+                width = maxSize;
+              }
+            } else {
+              if (height > maxSize) {
+                width = (width * maxSize) / height;
+                height = maxSize;
+              }
+            }
+            
+            canvas.width = width;
+            canvas.height = height;
+            ctx.drawImage(img, 0, 0, width, height);
+            
+            // 转换为 base64，使用指定的质量
+            const base64 = canvas.toDataURL('image/jpeg', quality);
+            resolve(base64);
+          };
+          img.onerror = () => {
+            // 如果 Canvas 压缩失败，使用原方法
+            this.convertToBase64(imagePath).then(resolve).catch(reject);
+          };
+          img.src = imagePath;
+        } else {
+          // 小程序/APP 环境：使用 uni.compressImage
+          uni.compressImage({
+            src: imagePath,
+            quality: quality * 100, // 转换为 0-100 的百分比
+            success: (compressRes) => {
+              const compressedPath = compressRes.tempFilePath;
+              const fs = uni.getFileSystemManager();
+              fs.readFile({
+                filePath: compressedPath,
+                encoding: 'base64',
+                success: (fileRes) => {
+                  // 根据文件类型添加前缀
+                  const ext = compressedPath.split('.').pop().toLowerCase();
+                  const mimeType = ext === 'png' ? 'image/png' : 'image/jpeg';
+                  resolve(`data:${mimeType};base64,${fileRes.data}`);
+                },
+                fail: () => resolve(compressedPath)
+              });
+            },
+            fail: (err) => {
+              console.warn('图片压缩失败，使用原图:', err);
+              // 压缩失败，直接转换原图
+              this.convertToBase64(imagePath).then(resolve).catch(reject);
+            }
+          });
+        }
+      });
+    },
+    
     convertToBase64(path) {
       return new Promise((resolve) => {
         if (!path) return resolve('');
@@ -331,6 +475,15 @@ export default {
 .desc {
   font-size: 24rpx;
   color: #8f95a3;
+}
+
+.desc.auth-success {
+  color: #52c41a;
+  font-weight: 500;
+}
+
+.desc.auth-pending {
+  color: #ff9800;
 }
 
 .warn {
