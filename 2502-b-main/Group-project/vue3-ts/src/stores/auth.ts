@@ -357,6 +357,17 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem('sso_token')
     localStorage.removeItem('sso_refresh_token')
     localStorage.removeItem('sso_user_info')
+    
+    // 清除所有医生的上岗状态（退出登录时清除所有上岗记录）
+    const keysToRemove: string[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (key && key.startsWith('doctor_duty_')) {
+        keysToRemove.push(key)
+      }
+    }
+    keysToRemove.forEach(key => localStorage.removeItem(key))
+    console.log('✅ 已清除所有上岗状态')
 
     // 通知其他窗口token已清除
     if (typeof BroadcastChannel !== 'undefined') {

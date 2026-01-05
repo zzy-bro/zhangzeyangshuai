@@ -65,11 +65,48 @@ interface Patient {
 const patientList = ref<Patient[]>([])
 const selectedPatientId = ref<string>('')
 const searchKeyword = ref('')
-// 医生在岗状态
-const isOnDuty = ref(false)
-
+const isLoadingHistory = ref(false) // 加载历史消息状态
 // 获取登录信息
 const authStore = useAuthStore()
+
+// 医生在岗状态（从localStorage恢复）
+const getDutyStorageKey = (doctorId?: string) => {
+  const doctor = doctorId ? { id: doctorId } : doctorInfo.value
+  return `doctor_duty_${doctor.id}`
+}
+
+const isOnDuty = ref(false)
+
+// 从localStorage恢复上岗状态
+const restoreDutyStatus = () => {
+  const doctor = doctorInfo.value
+  if (!doctor || !doctor.id) {
+    console.warn('⚠️ 无法恢复上岗状态：医生信息未加载')
+    return
+  }
+  const storageKey = getDutyStorageKey()
+  const savedStatus = localStorage.getItem(storageKey)
+  if (savedStatus === 'true') {
+    isOnDuty.value = true
+    console.log('✅ 恢复上岗状态:', doctor.id)
+  }
+}
+
+// 保存上岗状态到localStorage
+const saveDutyStatus = (onDuty: boolean) => {
+  const doctor = doctorInfo.value
+  if (!doctor || !doctor.id) {
+    console.warn('⚠️ 无法保存上岗状态：医生信息未加载')
+    return
+  }
+  const storageKey = getDutyStorageKey()
+  if (onDuty) {
+    localStorage.setItem(storageKey, 'true')
+  } else {
+    localStorage.removeItem(storageKey)
+  }
+  console.log(`${onDuty ? '✅' : '❌'} 保存上岗状态:`, onDuty, doctor.id)
+}
 
 // 医生信息（从登录信息获取）
 const doctorInfo = computed(() => {
@@ -86,9 +123,9 @@ const doctorInfo = computed(() => {
   // 如果没有登录信息，使用默认值
   return {
     name: '医生',
-    avatar: '👨‍⚕️',
-    id: 'doctor_001'
-  }
+  avatar: '👨‍⚕️',
+  id: 'doctor_001'
+}
 })
 
 // 患者信息（从路由参数或选中的患者获取）
@@ -100,19 +137,46 @@ const patientInfo = ref({
 
 // 初始化 Socket.IO 连接
 onMounted(async () => {
-  // 先初始化患者列表
-  initPatientList()
+  // 恢复上岗状态
+  restoreDutyStatus()
+  
+  // 先初始化患者列表（从数据库加载）
+  await initPatientList()
   // 然后初始化Socket连接
   await initSocketService()
+  
+  // Socket连接成功后，如果之前是上岗状态，自动重新上岗
+  if (isOnDuty.value) {
+    // 等待Socket连接稳定后再上岗（确保连接成功）
+    const checkAndSetDuty = () => {
+      if (isSocketConnected()) {
+        console.log('✅ Socket已连接，自动恢复上岗状态')
+        toggleDuty(true)
+      } else {
+        // 如果还没连接，再等一会儿
+        setTimeout(checkAndSetDuty, 500)
+      }
+    }
+    setTimeout(checkAndSetDuty, 1000)
+  }
 })
 
 onUnmounted(() => {
-  // 如果还在岗，自动下岗
-  if (isOnDuty.value) {
-    toggleDuty(false)
-  }
+  // 不再自动下岗，保持状态（除非用户主动退出登录）
+  // 只断开Socket连接，但保持上岗状态在localStorage中
+  // 注意：不发送下岗消息，这样后端会保持医生在岗状态
   offMessage()
-  disconnectSocket()
+  // 暂时不断开Socket，让它在后台保持连接（如果可能）
+  // 如果必须断开，则断开但不发送下岗消息
+  const socketInstance = getSocketInstance()
+  if (socketInstance) {
+    // 移除所有事件监听器，但不断开连接
+    // 这样切换页面时Socket保持连接，回到页面时不需要重新连接
+    // 如果必须断开，则只断开连接，不发送下岗事件
+    console.log('📱 页面切换，保持上岗状态，Socket连接保持')
+  }
+  // 注意：这里不调用disconnectSocket()，让Socket保持连接
+  // 如果确实需要断开，可以在路由守卫中处理
 })
 
 /**
@@ -125,6 +189,19 @@ async function initSocketService() {
     console.log('👨‍⚕️ 医生ID:', doctor.id)
     console.log('👨‍⚕️ 医生信息:', doctor)
     console.log('👤 患者ID:', patientInfo.value.id)
+    
+    // 检查是否已经连接
+    if (isSocketConnected()) {
+      console.log('✅ Socket已连接，复用现有连接')
+  isConnected.value = true
+      // 重新设置当前用户ID
+      setCurrentUserId(doctor.id)
+      // 重新监听消息
+      onMessage(handleReceiveMessage)
+      // 重新设置Socket事件监听
+      setupSocketEventListeners()
+      return
+    }
     
     // 设置当前用户ID（必须在连接前设置）
     setCurrentUserId(doctor.id)
@@ -141,27 +218,13 @@ async function initSocketService() {
     isConnected.value = true
     console.log('✅ Socket.IO 连接成功')
     
+    // 设置Socket事件监听
+    setupSocketEventListeners()
+    
     // 监听接收消息
     onMessage(handleReceiveMessage)
     
-    // 监听上岗/下岗状态确认
-    const socketInstance = getSocketInstance()
-    if (socketInstance) {
-      socketInstance.on('doctor:duty:success', (data: any) => {
-        console.log('✅ 上岗状态更新成功:', data)
-        isOnDuty.value = data.onDuty
-        alert(data.onDuty ? '已上岗' : '已下岗')
-      })
-      
-      socketInstance.on('doctor:duty:error', (error: any) => {
-        console.error('❌ 上岗状态更新失败:', error)
-        alert('操作失败: ' + (error.error || '未知错误'))
-        // 恢复状态
-        isOnDuty.value = !isOnDuty.value
-      })
-    }
-    
-    scrollToBottom()
+  scrollToBottom()
   } catch (error: any) {
     console.error('❌ Socket.IO 初始化失败:', error)
     isConnected.value = false
@@ -170,23 +233,134 @@ async function initSocketService() {
 }
 
 /**
+ * 设置Socket事件监听器
+ */
+function setupSocketEventListeners() {
+  const socketInstance = getSocketInstance()
+  if (socketInstance) {
+    // 先移除旧的事件监听器，避免重复注册
+    socketInstance.off('doctor:duty:success')
+    socketInstance.off('doctor:duty:error')
+    socketInstance.off('patient:online')
+    socketInstance.off('patient:offline')
+    socketInstance.off('patient:list:update')
+    
+    // 监听上岗/下岗状态确认
+    socketInstance.on('doctor:duty:success', (data: any) => {
+      console.log('✅ 上岗状态更新成功:', data)
+      isOnDuty.value = data.onDuty
+      // 保存状态到localStorage
+      saveDutyStatus(data.onDuty)
+      // 移除弹窗提示，状态已通过按钮显示
+    })
+    
+    socketInstance.on('doctor:duty:error', (error: any) => {
+      console.error('❌ 上岗状态更新失败:', error)
+      alert('操作失败: ' + (error.error || '未知错误'))
+      // 恢复状态
+      isOnDuty.value = !isOnDuty.value
+    })
+    
+    // 监听患者上线
+    socketInstance.on('patient:online', (data: any) => {
+      console.log('👤 患者上线事件:', data)
+      if (data && data.patientId) {
+        updatePatientInList(data.patientId, {
+          name: data.patientInfo?.name,
+          avatar: data.patientInfo?.avatar,
+          isOnline: true,
+          lastMessage: data.patientInfo?.lastMessage,
+          lastMessageTime: data.patientInfo?.lastMessageTime,
+          unreadCount: data.patientInfo?.unreadCount || 0
+        })
+      } else {
+        console.warn('⚠️ patient:online 数据格式不正确:', data)
+      }
+    })
+    
+    // 监听患者下线
+    socketInstance.on('patient:offline', (data: any) => {
+      console.log('👋 患者下线事件:', data)
+      if (data && data.patientId) {
+        updatePatientInList(data.patientId, { isOnline: false })
+      } else {
+        console.warn('⚠️ patient:offline 数据格式不正确:', data)
+      }
+    })
+    
+    // 监听患者列表更新（新消息）
+    socketInstance.on('patient:list:update', (data: any) => {
+      console.log('📋 患者列表更新事件:', data)
+      if (data && data.patientId && data.patientInfo) {
+        updatePatientInList(data.patientId, {
+          name: data.patientInfo.name,
+          avatar: data.patientInfo.avatar,
+          lastMessage: data.patientInfo.lastMessage,
+          lastMessageTime: data.patientInfo.lastMessageTime,
+          unreadCount: data.patientInfo.unreadCount,
+          isOnline: data.patientInfo.isOnline
+        })
+      } else {
+        console.warn('⚠️ patient:list:update 数据格式不正确:', data)
+      }
+    })
+  } else {
+    console.warn('⚠️ Socket实例不存在，无法设置事件监听器')
+  }
+}
+
+/**
  * 处理接收到的消息（医生端接收患者消息）
  */
 function handleReceiveMessage(message: any) {
+  const doctor = doctorInfo.value
+  
   console.log('📨 医生端收到消息:', {
+    messageId: message.id || message.messageId,
     fromUserId: message.fromUserId,
     toUserId: message.toUserId,
-    expectedFromUserId: patientInfo.value.id,
-    expectedToUserId: doctorInfo.id,
-    content: message.content,
-    type: message.type,
-    extra: message.extra,
-    fullMessage: message
+    currentDoctorId: doctor.id,
+    currentPatientId: patientInfo.value.id,
+    content: message.content?.substring(0, 50),
+    type: message.type
   })
   
+  // 忽略自己发送的消息（避免重复显示）
+  if (message.fromUserId === doctor.id) {
+    console.log('⚠️ 忽略自己发送的消息，避免重复显示')
+    return
+  }
+  
+  // 检查消息是否已处理过（根据消息ID）
+  if (message.id || message.messageId) {
+    const messageId = message.id || message.messageId
+    const existingMessage = messages.value.find(m => m.id === messageId)
+    if (existingMessage) {
+      console.warn('⚠️ 消息已处理过，跳过:', messageId)
+      return
+    }
+  }
+  
   // 医生端接收所有发送给当前医生的消息（fromUserId 是患者ID）
-  // 先不严格检查 toUserId，确保能收到消息
-  if (message.toUserId === doctorInfo.id || message.fromUserId === patientInfo.value.id) {
+  // 更新患者列表中的最后一条消息（如果是患者发送的消息）
+  if (message.fromUserId && !message.fromUserId.startsWith('doctor_')) {
+    updatePatientInList(message.fromUserId, {
+      lastMessage: message.type === 'text' 
+        ? message.content.substring(0, 50) 
+        : (message.type === 'image' ? '[图片]' : '[消息]'),
+      lastMessageTime: message.timestamp || Date.now(),
+      unreadCount: message.fromUserId !== selectedPatientId.value 
+        ? ((patientList.value.find(p => p.id === message.fromUserId)?.unreadCount || 0) + 1)
+        : 0
+    })
+  }
+  
+  // 检查消息是否发送给当前医生
+  const isMessageForCurrentDoctor = message.toUserId === doctor.id
+  // 或者消息来自当前选中的患者（如果选中了患者）
+  const isMessageFromSelectedPatient = selectedPatientId.value && message.fromUserId === selectedPatientId.value
+  
+  if (isMessageForCurrentDoctor || isMessageFromSelectedPatient) {
     console.log('✅ 消息匹配成功，添加到聊天列表')
     
     // 如果是患者信息卡片类型，解析数据
@@ -199,8 +373,20 @@ function handleReceiveMessage(message: any) {
       }
     }
     
+    // 更新患者信息（如果消息中包含患者信息）
+    if (message.fromUserId && !message.fromUserId.startsWith('doctor_')) {
+      const patient = patientList.value.find(p => p.id === message.fromUserId)
+      if (patient) {
+        patientInfo.value = {
+          name: patient.name,
+          avatar: patient.avatar || '👤',
+          id: patient.id
+        }
+      }
+    }
+    
     const chatMessage: Message = {
-      id: message.id || Date.now().toString(),
+      id: message.id || message.messageId || Date.now().toString() + Math.random().toString(36).substr(2, 9),
       content: message.content || '',
       sender: 'user', // 患者发送的消息
       senderName: patientInfo.value.name,
@@ -214,18 +400,21 @@ function handleReceiveMessage(message: any) {
     }
     
     addMessage(chatMessage)
+    
+    // 清空未读计数（因为正在查看）
+    const patient = patientList.value.find(p => p.id === message.fromUserId)
+    if (patient) {
+      patient.unreadCount = 0
+    }
+    
     scrollToBottom()
   } else {
-    console.warn('⚠️ 消息不匹配，已忽略:', {
-      fromUserIdMatch: message.fromUserId === patientInfo.value.id,
-      toUserIdMatch: message.toUserId === doctorInfo.id,
-      message
-    })
+    console.warn('⚠️ 消息不匹配当前医生或患者，已添加到未读计数')
   }
 }
 
 /**
- * 添加消息
+ * 添加消息（带去重逻辑）
  */
 function addMessage(message: Omit<Message, 'id' | 'timestamp'> | Message) {
   const newMessage: Message = {
@@ -233,7 +422,52 @@ function addMessage(message: Omit<Message, 'id' | 'timestamp'> | Message) {
     id: (message as Message).id || Date.now().toString() + Math.random().toString(36).substr(2, 9),
     timestamp: (message as Message).timestamp || Date.now()
   }
+  
+  // 检查消息是否已存在（根据消息ID或内容+时间戳去重）
+  const existingMessage = messages.value.find(m => {
+    // 如果有ID，使用ID匹配
+    if (m.id && newMessage.id && m.id === newMessage.id) {
+      return true
+    }
+    // 如果没有ID，使用内容+时间戳匹配（允许1秒内的误差）
+    if (m.content === newMessage.content && 
+        m.sender === newMessage.sender &&
+        Math.abs((m.timestamp || 0) - (newMessage.timestamp || 0)) < 1000) {
+      return true
+    }
+    return false
+  })
+  
+  if (existingMessage) {
+    console.warn('⚠️ 消息已存在，跳过添加:', newMessage.id || newMessage.content.substring(0, 30))
+    return
+  }
+  
+  // 过滤掉空消息（没有内容且不是图片或患者卡片）
+  if (!newMessage.content && newMessage.type !== 'image' && newMessage.type !== 'patient-card') {
+    console.warn('⚠️ 跳过空消息:', newMessage.id)
+    return
+  }
+  
+  // 确保消息按时间戳排序后添加（如果时间戳比现有消息小，插入到正确位置）
+  const insertIndex = messages.value.findIndex(m => (m.timestamp || 0) > (newMessage.timestamp || 0))
+  if (insertIndex === -1) {
+    // 如果新消息的时间戳最大，添加到末尾
   messages.value.push(newMessage)
+  } else {
+    // 如果新消息的时间戳不是最大，插入到正确位置
+    messages.value.splice(insertIndex, 0, newMessage)
+  }
+  
+  // 限制消息数量，只保留最近200条消息（避免页面过长）
+  if (messages.value.length > 200) {
+    messages.value = messages.value.slice(-200)
+    console.log('⚠️ 消息数量超过200条，已移除最旧的消息')
+  }
+  
+  console.log('✅ 添加新消息:', newMessage.id || newMessage.content.substring(0, 30), '时间戳:', newMessage.timestamp)
+  
+  // 滚动到底部显示最新消息
   nextTick(() => {
     scrollToBottom()
   })
@@ -461,44 +695,130 @@ function getAvatarColor(patientId: string): string {
 }
 
 /**
- * 初始化患者列表（模拟数据，实际应该从API获取）
+ * 初始化患者列表（从数据库和Socket.IO事件动态获取）
  */
-function initPatientList() {
-  // 模拟患者列表数据
-  patientList.value = [
-    { id: 'patient_001', name: '王先生', avatar: '👤', isOnline: true, lastMessage: '您好，我想咨询一下', lastMessageTime: Date.now() - 1000 * 60 * 5 },
-    { id: 'patient_002', name: '李女士', avatar: '👤', isOnline: true, lastMessage: '谢谢医生', lastMessageTime: Date.now() - 1000 * 60 * 10 },
-    { id: 'patient_003', name: '张先生', avatar: '👤', isOnline: false, lastMessage: '好的，我明白了', lastMessageTime: Date.now() - 1000 * 60 * 30 },
-  ]
+async function initPatientList() {
+  // 初始化为空列表
+  patientList.value = []
+  
+  // 从数据库加载咨询记录
+  try {
+    const doctor = doctorInfo.value
+    console.log('🔄 开始加载咨询记录，医生ID:', doctor.id)
+    
+    if (!doctor.id) {
+      console.warn('⚠️ 医生ID为空，无法加载咨询记录')
+      return
+    }
+    
+    const apiUrl = `http://localhost:3000/api/chat/consultations?doctorId=${doctor.id}`
+    console.log('📡 请求URL:', apiUrl)
+    
+    const response = await fetch(apiUrl)
+    
+    if (!response.ok) {
+      console.error('❌ API请求失败:', response.status, response.statusText)
+      const errorText = await response.text()
+      console.error('错误详情:', errorText)
+      return
+    }
+    
+    const result = await response.json()
+    console.log('📦 API响应:', result)
+    
+    if (result.success && result.data && result.data.length > 0) {
+      // 将咨询记录转换为患者列表
+      result.data.forEach((consultation: any) => {
+        console.log('📋 处理咨询记录:', consultation)
+        updatePatientInList(consultation.patientId, {
+          name: consultation.patientInfo?.name || '患者',
+          avatar: consultation.patientInfo?.avatar || '👤',
+          lastMessage: consultation.lastMessage || '',
+          lastMessageTime: consultation.lastMessageTime ? new Date(consultation.lastMessageTime).getTime() : Date.now(),
+          unreadCount: 0, // 从数据库加载的默认为0，实时消息会更新
+          isOnline: false // 需要从Socket.IO事件中更新
+        })
+      })
+      
+      console.log('✅ 从数据库加载咨询记录:', result.data.length, '条')
+      console.log('📋 当前患者列表:', patientList.value)
+    } else {
+      console.log('ℹ️ 数据库中没有咨询记录，等待实时消息...')
+    }
+  } catch (error: any) {
+    console.error('❌ 加载咨询记录失败:', error)
+    console.error('错误详情:', error.message, error.stack)
+    // 即使加载失败，也继续（可以通过Socket.IO实时接收患者）
+  }
   
   // 如果有路由参数，选中对应的患者
   const routePatientId = route.query.patientId as string
   if (routePatientId) {
     selectedPatientId.value = routePatientId
-    const patient = patientList.value.find(p => p.id === routePatientId)
-    if (patient) {
-      patientInfo.value = {
-        name: patient.name,
-        avatar: patient.avatar || '👤',
-        id: patient.id
-      }
+  }
+}
+
+/**
+ * 更新患者列表中的患者信息
+ */
+function updatePatientInList(patientId: string, patientInfo: Partial<Patient>) {
+  if (!patientId) {
+    console.warn('⚠️ updatePatientInList: patientId为空', patientInfo)
+    return
+  }
+  
+  console.log('🔄 更新患者列表:', { patientId, patientInfo })
+  
+  const existingIndex = patientList.value.findIndex(p => p.id === patientId)
+  
+  if (existingIndex >= 0) {
+    // 更新现有患者信息
+    patientList.value[existingIndex] = {
+      ...patientList.value[existingIndex],
+      ...patientInfo
     }
-  } else if (patientList.value.length > 0) {
-    // 默认选中第一个患者
-    selectedPatientId.value = patientList.value[0].id
+    console.log('✅ 更新现有患者:', patientList.value[existingIndex])
+  } else {
+    // 添加新患者
+    const newPatient: Patient = {
+      id: patientId,
+      name: patientInfo.name || '患者',
+      avatar: patientInfo.avatar || '👤',
+      isOnline: patientInfo.isOnline !== undefined ? patientInfo.isOnline : true,
+      lastMessage: patientInfo.lastMessage || '',
+      lastMessageTime: patientInfo.lastMessageTime || Date.now(),
+      unreadCount: patientInfo.unreadCount || 0
+    }
+    patientList.value.push(newPatient)
+    console.log('✅ 添加新患者:', newPatient)
+  }
+  
+  // 按最后消息时间排序（最新的在前）
+  patientList.value.sort((a, b) => {
+    const timeA = a.lastMessageTime || 0
+    const timeB = b.lastMessageTime || 0
+    return timeB - timeA
+  })
+  
+  console.log('📋 当前患者列表（排序后）:', patientList.value.length, '条', patientList.value.map(p => ({ id: p.id, name: p.name })))
+  
+  // 如果当前没有选中的患者，且列表不为空，选中第一个
+  if (!selectedPatientId.value && patientList.value.length > 0) {
     const firstPatient = patientList.value[0]
+    selectedPatientId.value = firstPatient.id
     patientInfo.value = {
       name: firstPatient.name,
       avatar: firstPatient.avatar || '👤',
       id: firstPatient.id
     }
+    console.log('✅ 自动选中第一个患者:', firstPatient)
   }
 }
 
 /**
  * 选择患者
  */
-function selectPatient(patient: Patient) {
+async function selectPatient(patient: Patient) {
   selectedPatientId.value = patient.id
   patientInfo.value = {
     name: patient.name,
@@ -506,8 +826,80 @@ function selectPatient(patient: Patient) {
     id: patient.id
   }
   
-  // 清空当前消息列表
-  messages.value = []
+  // 清空未读计数
+  const patientInList = patientList.value.find(p => p.id === patient.id)
+  if (patientInList) {
+    patientInList.unreadCount = 0
+  }
+  
+  // 从数据库加载历史消息
+  isLoadingHistory.value = true
+  try {
+    const doctor = doctorInfo.value
+    const response = await fetch(`http://localhost:3000/api/chat/consultation?patientId=${patient.id}&doctorId=${doctor.id}`)
+    const result = await response.json()
+    
+    if (result.success && result.data) {
+      const consultation = result.data.consultation
+      const historyMessages = result.data.messages || []
+      
+      // 更新患者信息（使用数据库中的真实信息）
+      if (consultation && consultation.patientInfo) {
+        patientInfo.value = {
+          name: consultation.patientInfo.name || patient.name,
+          avatar: consultation.patientInfo.avatar || patient.avatar || '👤',
+          id: patient.id
+        }
+        
+        // 更新患者列表中的信息
+        updatePatientInList(patient.id, {
+          name: consultation.patientInfo.name,
+          avatar: consultation.patientInfo.avatar,
+          gender: consultation.patientInfo.gender,
+          age: consultation.patientInfo.age
+        })
+      }
+      
+      // 加载历史消息，并按时间戳排序（最早的在前，最新的在后）
+      const sortedMessages = historyMessages
+        .map((msg: any) => {
+          const isFromPatient = !msg.fromUserId.startsWith('doctor_')
+          return {
+            id: msg.messageId || msg._id,
+            content: msg.content || '',
+            sender: isFromPatient ? 'user' : 'doctor',
+            senderName: isFromPatient ? patientInfo.value.name : doctor.name,
+            avatar: isFromPatient ? patientInfo.value.avatar : doctor.avatar,
+            timestamp: msg.timestamp || (msg.createdAt ? new Date(msg.createdAt).getTime() : Date.now()),
+            type: msg.type || 'text',
+            imageUrl: msg.type === 'image' ? msg.content : undefined
+          }
+        })
+        .filter((msg: any) => {
+          // 过滤掉空消息（没有内容且不是图片或患者卡片）
+          return msg.content || msg.type === 'image' || msg.type === 'patient-card'
+        })
+        .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0)) // 按时间戳升序排序（最早的在前）
+      
+      messages.value = sortedMessages
+      
+      console.log('✅ 加载历史消息:', sortedMessages.length, '条（已按时间排序）')
+      
+      // 滚动到底部显示最新消息
+      nextTick(() => {
+        scrollToBottom()
+      })
+    } else {
+      // 如果没有历史记录，清空消息列表
+      messages.value = []
+    }
+  } catch (error) {
+    console.error('❌ 加载历史消息失败:', error)
+    // 加载失败时清空消息列表
+    messages.value = []
+  } finally {
+    isLoadingHistory.value = false
+  }
   
   // 重新初始化Socket连接（切换患者）
   initSocketService()
@@ -589,11 +981,16 @@ async function toggleDuty(onDuty: boolean) {
     // 注意：实际状态由服务器确认后更新（通过doctor:duty:success事件）
     // 这里先乐观更新
     isOnDuty.value = onDuty
+    // 暂时保存状态（如果服务器确认失败，会在doctor:duty:error中恢复）
+    saveDutyStatus(onDuty)
     
     console.log(`📤 发送${onDuty ? '上岗' : '下岗'}请求:`, doctor.id)
   } catch (error: any) {
     console.error('切换上岗状态失败:', error)
     alert('操作失败: ' + (error.message || '未知错误'))
+    // 恢复状态
+    isOnDuty.value = !onDuty
+    saveDutyStatus(!onDuty)
   }
 }
 
@@ -664,30 +1061,39 @@ async function toggleDuty(onDuty: boolean) {
       </div>
 
       <!-- 右侧聊天区域 -->
-      <div class="chat-wrapper">
-        <!-- 聊天状态栏 -->
-        <div class="chat-status-bar">
-          <div class="status-indicator" :class="{ connected: isConnected }"></div>
-          <span class="status-text">
-            {{ isConnected ? '在线' : '连接中...' }}
-          </span>
-          <span class="doctor-name">{{ doctorInfo.name }}</span>
-          <span class="patient-name">与 {{ patientInfo.name }} 的对话</span>
+    <div class="chat-wrapper">
+      <!-- 聊天头部 -->
+      <div class="chat-header">
+        <div class="chat-header-left">
+          <div class="patient-avatar-header">{{ getPatientInitial(patientInfo.name) }}</div>
+          <div class="chat-header-info">
+            <div class="chat-header-name">{{ patientInfo.name }}</div>
+            <div class="chat-header-status">
+              <span class="status-dot" :class="{ online: isConnected }"></span>
+              <span>{{ isConnected ? '在线' : '离线' }}</span>
+            </div>
+          </div>
         </div>
+      </div>
 
       <!-- 聊天消息区域 -->
       <div ref="chatContainer" class="chat-messages">
+        <!-- 加载历史消息提示 -->
+        <div v-if="isLoadingHistory" class="loading-history">
+          <div class="loading-spinner"></div>
+          <span class="loading-text">正在加载历史消息...</span>
+        </div>
+        
         <div
           v-for="message in messages"
           :key="message.id"
           class="message-wrapper"
           :class="message.sender === 'user' ? 'user-wrapper' : 'doctor-wrapper'"
         >
-          <!-- 患者头像（左侧） -->
-          <div v-if="message.sender === 'user'" class="user-avatar">👤</div>
-          
-          <!-- 消息卡片 -->
-          <div class="message-card" :class="message.sender === 'user' ? 'user-message' : 'doctor-message'">
+          <!-- 患者消息：头像在左，消息在右 -->
+          <template v-if="message.sender === 'user'">
+            <div class="user-avatar">👤</div>
+            <div class="message-card user-message">
             <!-- 患者信息卡片 -->
             <template v-if="message.type === 'patient-card' && message.patientCardData">
               <div class="patient-card">
@@ -698,11 +1104,11 @@ async function toggleDuty(onDuty: boolean) {
                     {{ message.patientCardData.patientInfo.gender }} | 
                     {{ message.patientCardData.patientInfo.age }}岁
                   </span>
-                </div>
+          </div>
                 <div class="symptom-section" v-if="message.patientCardData.symptomDescription">
                   <div class="symptom-label">症状描述:</div>
                   <div class="symptom-text">{{ message.patientCardData.symptomDescription }}</div>
-                </div>
+            </div>
                 <div class="symptom-images" v-if="message.patientCardData.images && message.patientCardData.images.length > 0">
                   <div
                     v-for="(img, index) in message.patientCardData.images"
@@ -719,15 +1125,43 @@ async function toggleDuty(onDuty: boolean) {
                     />
                     <div v-if="img.type === 'video'" class="video-badge">视频</div>
                     <div v-if="!img.thumb && !img.url" class="image-placeholder">图片加载中...</div>
-                  </div>
-                </div>
+          </div>
+            </div>
               </div>
             </template>
             
             <!-- 普通消息（文本或图片） -->
             <template v-else>
               <!-- 文本内容 -->
-              <div v-if="message.type === 'text' || !message.type" class="message-text">
+              <div v-if="(message.type === 'text' || !message.type) && message.content" class="message-text">
+              {{ message.content }}
+            </div>
+              <!-- 图片内容 -->
+              <div v-if="message.type === 'image'" class="message-image-wrapper">
+                <img 
+                  :src="message.imageUrl || message.content" 
+                  alt="图片"
+                  class="message-image"
+                  @click="previewImage(message.imageUrl || message.content, getAllImageUrls())"
+                  @error="(e) => {
+                    console.error('图片加载失败:', message.imageUrl || message.content);
+                    (e.target as HTMLImageElement).style.display = 'none';
+                  }"
+                />
+          </div>
+              <!-- 如果消息内容为空且不是图片，不显示 -->
+              <div v-if="!message.content && message.type !== 'image' && message.type !== 'patient-card'" class="message-text" style="color: #999; font-style: italic;">
+                [空消息]
+        </div>
+            </template>
+            </div>
+          </template>
+          
+          <!-- 医生消息：消息在左，头像在右 -->
+          <template v-else>
+            <div class="message-card doctor-message">
+              <!-- 文本内容 -->
+              <div v-if="(message.type === 'text' || !message.type) && message.content" class="message-text">
                 {{ message.content }}
               </div>
               <!-- 图片内容 -->
@@ -743,16 +1177,18 @@ async function toggleDuty(onDuty: boolean) {
                   }"
                 />
               </div>
-            </template>
-          </div>
-          
-          <!-- 医生头像（右侧） -->
-          <div v-if="message.sender === 'doctor'" class="doctor-avatar">👨‍⚕️</div>
+              <!-- 如果消息内容为空且不是图片，不显示 -->
+              <div v-if="!message.content && message.type !== 'image' && message.type !== 'patient-card'" class="message-text" style="color: #999; font-style: italic;">
+                [空消息]
+              </div>
+            </div>
+            <div class="doctor-avatar">👨‍⚕️</div>
+          </template>
         </div>
       </div>
 
-        <!-- 输入区域 -->
-        <div class="chat-input-area">
+      <!-- 输入区域 -->
+      <div class="chat-input-area">
         <div class="input-wrapper">
           <textarea
             v-model="inputText"
@@ -774,10 +1210,10 @@ async function toggleDuty(onDuty: boolean) {
             发送
           </button>
         </div>
-          <div class="input-tips">
-            <span>按 Enter 发送，Shift + Enter 换行</span>
-          </div>
+        <div class="input-tips">
+          <span>按 Enter 发送，Shift + Enter 换行</span>
         </div>
+      </div>
 
         <!-- 图片预览模态框 -->
         <div v-if="showImagePreview" class="image-preview-modal" @click="closeImagePreview">
@@ -1045,17 +1481,73 @@ async function toggleDuty(onDuty: boolean) {
   border-radius: 12px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
   overflow: hidden;
-  min-height: 600px;
-  max-height: calc(100vh - 200px);
+  min-height: 500px;
+  max-height: calc(100vh - 100px);
+  height: calc(100vh - 100px);
+  position: relative;
 }
 
-.chat-status-bar {
+.chat-header {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
   padding: 12px 16px;
-  background: #f8f9fa;
+  background: #ffffff;
   border-bottom: 1px solid #e9ecef;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  flex-shrink: 0; /* 固定高度，不收缩 */
+  z-index: 10; /* 确保头部在最上层 */
+}
+
+.chat-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.patient-avatar-header {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.chat-header-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chat-header-name {
+  font-size: 16px;
+  font-weight: 600;
+  color: #2d2f31;
+}
+
+.chat-header-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #6e736c;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #c0c4cc;
+}
+
+.status-dot.online {
+  background: #4CAF50;
 }
 
 .status-indicator {
@@ -1099,20 +1591,74 @@ async function toggleDuty(onDuty: boolean) {
 .chat-messages {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  background-color: #f6f7fb;
+  gap: 8px;
+  background: linear-gradient(to bottom, #f0f2f5 0%, #ffffff 100%);
+  min-height: 0;
+  /* 可滚动区域，自动填充剩余空间 */
+  /* 滚动条样式 */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
+}
+
+.chat-messages::-webkit-scrollbar {
+  width: 6px;
+}
+
+.chat-messages::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.chat-messages::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 3px;
+}
+
+.chat-messages::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.3);
+}
+
+/* 加载历史消息提示 */
+.loading-history {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px;
+  color: #666;
+  font-size: 14px;
+}
+
+.loading-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #e0e0e0;
+  border-top-color: #4a90e2;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.loading-text {
+  color: #666;
+  font-size: 14px;
 }
 
 .message-wrapper {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 20px;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 4px;
   width: 100%;
-  animation: fadeIn 0.3s ease-in;
+  animation: fadeIn 0.2s ease-in;
 }
 
 @keyframes fadeIn {
@@ -1133,21 +1679,23 @@ async function toggleDuty(onDuty: boolean) {
 }
 
 .user-avatar {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
-  background-color: #e8f4eb;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 16px;
   flex-shrink: 0;
+  color: #fff;
+  font-weight: 600;
 }
 
 /* 医生消息（右侧） */
 .doctor-wrapper {
   justify-content: flex-end;
-  flex-direction: row-reverse;
+  flex-direction: row; /* 正常顺序：消息在左，头像在右 */
   align-self: flex-end;
   margin-left: auto;
   width: fit-content;
@@ -1155,38 +1703,41 @@ async function toggleDuty(onDuty: boolean) {
 }
 
 .doctor-avatar {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
-  background-color: #f0f0f0;
+  background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 16px;
   flex-shrink: 0;
+  color: #fff;
+  font-weight: 600;
 }
 
 /* 消息卡片 */
 .message-card {
   max-width: 70%;
-  border-radius: 20px;
-  padding: 15px 20px;
+  border-radius: 12px;
+  padding: 10px 14px;
   word-wrap: break-word;
   white-space: pre-wrap;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
-  background-color: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+  position: relative;
 }
 
 /* 患者消息卡片（左侧，灰色背景） */
 .user-message {
-  background-color: #f0f0f0 !important;
+  background-color: #ffffff !important;
   color: #333;
+  border: 1px solid #e5e5e5;
   border-bottom-left-radius: 4px;
 }
 
 /* 医生消息卡片（右侧，蓝色背景） */
 .doctor-message {
-  background-color: #007aff !important;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%) !important;
   color: #fff;
   border-bottom-right-radius: 4px;
 }
@@ -1249,7 +1800,7 @@ async function toggleDuty(onDuty: boolean) {
       width: 30px;
       height: 30px;
       border-radius: 50%;
-      background: #f0f0f0;
+  background: #f0f0f0;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -1279,7 +1830,7 @@ async function toggleDuty(onDuty: boolean) {
       font-size: 14px;
       color: #666;
       line-height: 1.6;
-      word-wrap: break-word;
+  word-wrap: break-word;
       display: block;
     }
   }
@@ -1342,8 +1893,13 @@ async function toggleDuty(onDuty: boolean) {
 
 .chat-input-area {
   border-top: 1px solid #e9ecef;
-  padding: 16px;
-  background: #f8f9fa;
+  padding: 12px 16px;
+  background: #ffffff;
+  box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.05);
+  flex-shrink: 0; /* 固定高度，不收缩 */
+  position: sticky;
+  bottom: 0;
+  z-index: 10; /* 确保输入框在最上层 */
 }
 
 .input-wrapper {

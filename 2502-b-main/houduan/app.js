@@ -12,12 +12,15 @@ require('./models/AdminUser'); // 管理员用户模型（用于 vue3-ts，映�
 require('./models/IdCardVerify');
 require('./models/VerificationCode');
 require('./models/TrackingEvent');
+require('./models/Message'); // 消息模型
+require('./models/Consultation'); // 咨询记录模型
 
 const idcardRoutes = require('./routes/idcard');
 const chatRoutes = require('./routes/chat');
 const authRoutes = require('./routes/auth');
 const adminAuthRoutes = require('./routes/admin-auth'); // 管理员认证路由（用于 vue3-ts）
 const trackingRoutes = require('./routes/tracking');
+const videoRoutes = require('./routes/video'); // 视频上传路由
 // 支付路由（如果需要可以取消注释并安装 alipay-sdk）
 // const payRoutes = require('./routes/pay');
 
@@ -30,6 +33,9 @@ const port = process.env.PORT || 3000;
 
 // 中间件
 app.use(express.json());
+
+// 配置静态文件服务 - 用于访问上传的文件
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // 请求日志中间件
 app.use((req, res, next) => {
@@ -205,6 +211,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api/admin-auth', adminAuthRoutes);
 // 埋点统计相关路由
 app.use('/api/tracking', trackingRoutes);
+// 视频上传相关路由
+app.use('/api/video', videoRoutes);
 // 支付相关路由（如果需要可以取消注释并安装 alipay-sdk）
 // app.use('/api/pay', payRoutes);
 
