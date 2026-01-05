@@ -160,3 +160,6 @@ export function del(url, data = {}, needAuth = true) {
   return request({ url, method: 'DELETE', data, needAuth });
 }
 
+// 默认导出request函数（兼容性）
+export default request;
+

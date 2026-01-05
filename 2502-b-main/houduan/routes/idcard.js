@@ -32,7 +32,7 @@ const upload = multer({
     fileSize: 5 * 1024 * 1024 // 限制文件大小为5MB
   },
   fileFilter: (req, file, cb) => {
-    // 只允许图片文件
+    // 只允许图片文件na
     const allowedTypes = /jpeg|jpg|png|gif/;
     const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
     const mimetype = allowedTypes.test(file.mimetype);
@@ -1207,14 +1207,14 @@ router.post('/verify', optionalAuthenticate, async (req, res) => {
         console.log(`📤 尝试参数组合 ${i + 1}/${paramCombinations.length}: ${params.nameField}=${name}, ${params.idField}=${idNumber.substring(0, 6)}****`);
         console.log(`📤 发送请求到: ${endpoint}`);
         
-        resp = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            Authorization: `APPCODE ${appcode}`,
-            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-          },
-          body: form,
-        });
+      resp = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: `APPCODE ${appcode}`,
+          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+        },
+        body: form,
+      });
         
         console.log('📥 收到响应，状态码:', resp.status);
         console.log('📥 响应头Content-Type:', resp.headers.get('content-type'));
@@ -1234,16 +1234,16 @@ router.post('/verify', optionalAuthenticate, async (req, res) => {
         
         // 其他错误，跳出循环
         break;
-      } catch (fetchError) {
+    } catch (fetchError) {
         console.error(`❌ 参数组合 ${i + 1} 请求失败:`, fetchError.message);
         lastError = { error: fetchError.message, params };
         
         // 如果是最后一个组合，返回错误
         if (i === paramCombinations.length - 1) {
-          return res.status(500).json({
-            success: false,
-            message: '无法连接到阿里云接口',
-            error: fetchError.message,
+      return res.status(500).json({
+        success: false,
+        message: '无法连接到阿里云接口',
+        error: fetchError.message,
           });
         }
         // 否则继续尝试下一个
@@ -1525,7 +1525,7 @@ router.post('/verify', optionalAuthenticate, async (req, res) => {
         bizCode = 1; // 假设成功
       }
     }
-
+    
     // 提取消息（优先从 data.data.msg，然后是顶层字段）
     const getMessage = () => {
       if (data.data && data.data.msg) {
@@ -1590,7 +1590,7 @@ router.post('/verify', optionalAuthenticate, async (req, res) => {
       } else if (descStr && (descStr.includes('不一致') || descStr.includes('不匹配'))) {
         failMessage = descStr;
       } else if (msg) {
-        failMessage = msg;
+          failMessage = msg;
       } else {
         // 没有明确的错误消息，根据业务码生成
         failMessage = `身份证实名认证失败（业务码: ${bizCode || '未知'}）`;
@@ -1612,29 +1612,29 @@ router.post('/verify', optionalAuthenticate, async (req, res) => {
     }
 
     // 保存认证记录到数据库（支持未登录用户）
-    try {
-      const verifyRecord = new IdCardVerify({
+      try {
+        const verifyRecord = new IdCardVerify({
         userId: req.user && req.user.id ? req.user.id : undefined, // 未登录用户为undefined
-        name: name,
-        idNumber: idNumber,
+          name: name,
+          idNumber: idNumber,
         status: finalVerified ? 'verified' : 'failed',
-        verifyResult: data,
-        bizCode: bizCode ? String(bizCode) : undefined,
+          verifyResult: data,
+          bizCode: bizCode ? String(bizCode) : undefined,
         failReason: finalVerified ? undefined : failMessage,
         frontImageId: frontImageId || undefined,
         backImageId: backImageId || undefined,
         ocrResult: ocrResult || undefined,
         imageVerified: imageVerified || false,
-      });
-      await verifyRecord.save();
+        });
+        await verifyRecord.save();
       if (req.user && req.user.id) {
         console.log(`✅ 认证记录已保存（用户ID: ${req.user.id}）: ${finalVerified ? '通过' : '失败'}`);
       } else {
         console.log(`✅ 认证记录已保存（未登录用户）: ${finalVerified ? '通过' : '失败'}`);
       }
-    } catch (dbError) {
-      console.error('❌ 保存认证记录失败:', dbError.message);
-      // 数据库错误不影响接口返回
+      } catch (dbError) {
+        console.error('❌ 保存认证记录失败:', dbError.message);
+        // 数据库错误不影响接口返回
     }
     
     // 认证成功后，清理上传的图片文件
