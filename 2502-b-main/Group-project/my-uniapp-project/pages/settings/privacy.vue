@@ -16,7 +16,14 @@
 </template>
 
 <script>
-export default {};
+export default {
+  data() {
+    return {
+    };
+  },
+  methods: {
+  }
+};
 </script>
 
 <style lang="scss">
@@ -33,6 +40,7 @@ export default {};
   box-shadow: 0 10rpx 24rpx rgba(0, 0, 0, 0.06);
   padding: 20rpx 22rpx;
   color: #333;
+  margin-bottom: 20rpx;
 }
 
 .title {
@@ -48,4 +56,3 @@ export default {};
   margin-bottom: 12rpx;
 }
 </style>
-

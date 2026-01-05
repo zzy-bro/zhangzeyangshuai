@@ -3,6 +3,8 @@
  * 自动处理token和token刷新
  */
 import { getToken, refreshAccessToken, clearAuth } from './auth.js'
+
+// API基础URL - 从config.js导入，自动根据运行环境切换
 import { API_BASE_URL } from './config.js'
 
 /**
