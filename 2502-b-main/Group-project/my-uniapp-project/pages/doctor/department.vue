@@ -41,6 +41,12 @@
           <text class="dept-text">{{ dept }}</text>
           <text v-if="dept === lastSelectedDept" class="dept-tag">上次选过</text>
         </view>
+        
+        <!-- 空结果提示 -->
+        <view v-if="filteredSubDepartments.length === 0 && searchKeyword" class="empty-result">
+          <text class="empty-text">未找到相关科室</text>
+          <text class="empty-hint">请尝试其他关键词</text>
+        </view>
       </scroll-view>
     </view>
 
@@ -135,11 +141,27 @@ export default {
   },
   computed: {
     filteredSubDepartments() {
-      const subDepts = this.categories[this.activeCategoryIndex].subDepartments;
-      if (!this.searchKeyword) {
-        return subDepts;
+      // 如果没有搜索关键词，显示当前分类的子科室
+      if (!this.searchKeyword || this.searchKeyword.trim() === '') {
+        return this.categories[this.activeCategoryIndex].subDepartments;
       }
-      return subDepts.filter(dept => dept.includes(this.searchKeyword));
+      
+      // 有搜索关键词时，在所有分类中搜索
+      const keyword = this.searchKeyword.trim().toLowerCase();
+      const allDepartments = [];
+      
+      this.categories.forEach(category => {
+        category.subDepartments.forEach(dept => {
+          if (dept.toLowerCase().includes(keyword)) {
+            // 避免重复
+            if (!allDepartments.includes(dept)) {
+              allDepartments.push(dept);
+            }
+          }
+        });
+      });
+      
+      return allDepartments;
     }
   },
   methods: {
@@ -153,7 +175,10 @@ export default {
       const prevPage = pages[pages.length - 2];
       if (prevPage && prevPage.$vm) {
         prevPage.$vm.selectedDepartment = dept;
-        prevPage.$vm.applyDepartmentFilter();
+        // 如果方法存在则调用
+        if (typeof prevPage.$vm.applyDepartmentFilter === 'function') {
+          prevPage.$vm.applyDepartmentFilter();
+        }
       }
       // 返回上一页
       uni.navigateBack();
@@ -292,6 +317,26 @@ export default {
 
 .float-icon {
   font-size: 40rpx;
+}
+
+/* 空结果提示 */
+.empty-result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 100rpx 30rpx;
+  
+  .empty-text {
+    font-size: 32rpx;
+    color: #999999;
+    margin-bottom: 16rpx;
+  }
+  
+  .empty-hint {
+    font-size: 26rpx;
+    color: #cccccc;
+  }
 }
 </style>
 
