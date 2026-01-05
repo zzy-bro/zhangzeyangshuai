@@ -41,6 +41,12 @@
           <text class="disease-text">{{ disease }}</text>
           <text v-if="disease === lastSelectedDisease" class="disease-tag">上次选过</text>
         </view>
+        
+        <!-- 空结果提示 -->
+        <view v-if="filteredDiseases.length === 0 && searchKeyword" class="empty-result">
+          <text class="empty-text">未找到相关疾病</text>
+          <text class="empty-hint">请尝试其他关键词</text>
+        </view>
       </scroll-view>
     </view>
 
@@ -171,11 +177,27 @@ export default {
   },
   computed: {
     filteredDiseases() {
-      const diseases = this.categories[this.activeCategoryIndex].diseases;
-      if (!this.searchKeyword) {
-        return diseases;
+      // 如果没有搜索关键词，显示当前分类的疾病
+      if (!this.searchKeyword || this.searchKeyword.trim() === '') {
+        return this.categories[this.activeCategoryIndex].diseases;
       }
-      return diseases.filter(disease => disease.includes(this.searchKeyword));
+      
+      // 有搜索关键词时，在所有分类中搜索
+      const keyword = this.searchKeyword.trim().toLowerCase();
+      const allDiseases = [];
+      
+      this.categories.forEach(category => {
+        category.diseases.forEach(disease => {
+          if (disease.toLowerCase().includes(keyword)) {
+            // 避免重复
+            if (!allDiseases.includes(disease)) {
+              allDiseases.push(disease);
+            }
+          }
+        });
+      });
+      
+      return allDiseases;
     }
   },
   methods: {
@@ -189,7 +211,10 @@ export default {
       const prevPage = pages[pages.length - 2];
       if (prevPage && prevPage.$vm) {
         prevPage.$vm.selectedDisease = disease;
-        prevPage.$vm.applyDiseaseFilter();
+        // 如果方法存在则调用
+        if (typeof prevPage.$vm.applyDiseaseFilter === 'function') {
+          prevPage.$vm.applyDiseaseFilter();
+        }
       }
       // 返回上一页
       uni.navigateBack();
@@ -324,6 +349,26 @@ export default {
 
 .float-icon {
   font-size: 40rpx;
+}
+
+/* 空结果提示 */
+.empty-result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 100rpx 30rpx;
+  
+  .empty-text {
+    font-size: 32rpx;
+    color: #999999;
+    margin-bottom: 16rpx;
+  }
+  
+  .empty-hint {
+    font-size: 26rpx;
+    color: #cccccc;
+  }
 }
 </style>
 
