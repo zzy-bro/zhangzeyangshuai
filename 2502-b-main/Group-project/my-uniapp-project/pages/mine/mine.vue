@@ -76,6 +76,13 @@
         </view>
         <uni-icons type="arrowright" size="18" :color="theme.textColorTertiary"></uni-icons>
       </view>
+      <view class="list-item flex items-center justify-between px-[16rpx] py-[18rpx]" @click="goMessages">
+        <view class="left flex items-center gap-[14rpx] text-[26rpx]">
+          <uni-icons type="chatbubble" size="22" :color="theme.primaryColor"></uni-icons>
+          <text>我的消息</text>
+        </view>
+        <uni-icons type="arrowright" size="18" :color="theme.textColorTertiary"></uni-icons>
+      </view>
       <view class="list-item flex items-center justify-between px-[16rpx] py-[18rpx]" @click="goHelp">
         <view class="left flex items-center gap-[14rpx] text-[26rpx]">
           <uni-icons type="help" size="22" :color="theme.primaryColor"></uni-icons>
@@ -184,6 +191,9 @@ export default {
     },
     goFavorites() {
       uni.navigateTo({ url: '/pages/mine/favorites' });
+    },
+    goMessages() {
+      uni.navigateTo({ url: '/pages/mine/messages' });
     },
     goHelp() {
       uni.navigateTo({ url: '/pages/mine/help' });

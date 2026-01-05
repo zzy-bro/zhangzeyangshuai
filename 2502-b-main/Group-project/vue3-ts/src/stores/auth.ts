@@ -264,6 +264,18 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  // 获取正确的API基础URL（统一处理端口问题）
+  const getApiBaseUrl = (): string => {
+    let apiBaseUrl = import.meta.env.VITE_API_BASE_URL
+    if (!apiBaseUrl) {
+      apiBaseUrl = 'http://localhost:3000/api'
+    } else {
+      // 如果环境变量配置了错误的端口（3001），强制改为3000
+      apiBaseUrl = apiBaseUrl.replace(':3001', ':3000')
+    }
+    return apiBaseUrl
+  }
+
   // 初始化时从localStorage恢复用户信息
   const initUserInfo = () => {
     const stored = localStorage.getItem('sso_user_info')
@@ -279,8 +291,15 @@ export const useAuthStore = defineStore('auth', () => {
   // 登录
   const login = async (username: string, password: string): Promise<LoginResponse> => {
     try {
+      // 获取API基础URL，确保使用正确的端口
+      const apiBaseUrl = getApiBaseUrl()
+      const loginUrl = `${apiBaseUrl}/admin-auth/login`
+      
+      console.log('🔐 尝试登录，API地址:', loginUrl)
+      console.log('🔍 环境变量 VITE_API_BASE_URL:', import.meta.env.VITE_API_BASE_URL)
+      
       // 调用后端管理员登录API（用于 vue3-ts 后台管理，数据存储到 users-ht 集合）
-      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api'}/admin-auth/login`, {
+      const response = await fetch(loginUrl, {
         method: 'POST',
         credentials: 'include', // 重要：包含 Cookie（用于单点登录）
         headers: {
@@ -291,11 +310,29 @@ export const useAuthStore = defineStore('auth', () => {
 
       if (!response.ok) {
         // 尝试解析错误信息
-        const errorData = await response.json().catch(() => ({ message: '登录失败' }))
+        let errorData
+        try {
+          errorData = await response.json()
+        } catch {
+          errorData = { message: '登录失败' }
+        }
         throw new Error(errorData.message || '登录失败')
       }
 
-      const data: LoginResponse = await response.json()
+      const responseData = await response.json()
+
+      // 处理后端返回的数据格式（可能包含 success, data, user 等字段）
+      const data: LoginResponse = {
+        token: responseData.token,
+        user: responseData.user || responseData.data,
+        refreshToken: responseData.refreshToken,
+        success: responseData.success
+      }
+
+      // 验证返回数据格式
+      if (!data.token || !data.user) {
+        throw new Error('服务器返回数据格式错误：缺少token或用户信息')
+      }
 
       // 保存token和用户信息
       token.value = data.token
@@ -319,10 +356,23 @@ export const useAuthStore = defineStore('auth', () => {
         channel.close()
       }
 
+      console.log('✅ 登录成功')
       return data
     } catch (error) {
-      console.error('Login error:', error)
+      console.error('❌ Login error:', error)
+      
+      // 处理网络错误，提供更友好的错误提示
+      if (error instanceof TypeError && error.message.includes('fetch')) {
+        const apiBaseUrl = getApiBaseUrl()
+        throw new Error(`无法连接到后端服务器（${apiBaseUrl}）。请确保后端服务已启动并运行在正确的端口。`)
+      }
+      
+      // 处理其他错误
+      if (error instanceof Error) {
       throw error
+      }
+      
+      throw new Error('登录失败，请稍后重试')
     }
   }
 
@@ -335,7 +385,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const tokenValue = token.value
       if (tokenValue) {
-        await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api'}/auth/logout`, {
+        await fetch(`${getApiBaseUrl()}/auth/logout`, {
           method: 'POST',
           headers: {
             'Authorization': `Bearer ${tokenValue}`,
@@ -384,7 +434,7 @@ export const useAuthStore = defineStore('auth', () => {
     }
 
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api'}/auth/refresh`, {
+      const response = await fetch(`${getApiBaseUrl()}/auth/refresh`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -415,7 +465,7 @@ export const useAuthStore = defineStore('auth', () => {
     }
 
     try {
-      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api'}/auth/validate`, {
+      const response = await fetch(`${getApiBaseUrl()}/auth/validate`, {
         method: 'GET',
         headers: {
           'Authorization': `Bearer ${token.value}`,

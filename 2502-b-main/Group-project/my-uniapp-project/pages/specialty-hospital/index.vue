@@ -397,7 +397,8 @@ watch(currentCity, () => {
 
 // 返回上一页
 const navigateBack = () => {
-  uni.navigateBack()
+  // 直接跳转到指定的URL页面
+  window.location.href = 'http://localhost:5173/#'
 }
 
 // 选择筛选选项

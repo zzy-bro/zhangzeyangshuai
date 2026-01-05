@@ -2,10 +2,7 @@
  * 单点登录认证工具
  * 与vue3后台管理系统共享token
  */
-
-// API基础URL - 与Vue3后台管理系统使用相同的地址
-// 如需修改，请同时修改 utils/api.js 和 Vue3项目的 .env 文件
-const API_BASE_URL = 'http://localhost:3000/api'
+import { API_BASE_URL } from './config.js'
 
 // Token存储key（与vue3项目保持一致）
 const TOKEN_KEY = 'sso_token'
