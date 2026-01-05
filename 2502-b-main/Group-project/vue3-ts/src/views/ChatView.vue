@@ -8,8 +8,10 @@ import {
   onMessage,
   offMessage,
   setCurrentUserId,
-  isSocketConnected
+  isSocketConnected,
+  getSocketInstance
 } from '@/utils/socket'
+import { useAuthStore } from '@/stores/auth'
 
 interface PatientCardData {
   patientInfo: {
@@ -63,13 +65,31 @@ interface Patient {
 const patientList = ref<Patient[]>([])
 const selectedPatientId = ref<string>('')
 const searchKeyword = ref('')
+// 医生在岗状态
+const isOnDuty = ref(false)
 
-// 医生信息（实际应该从登录信息获取）
-const doctorInfo = {
-  name: '张医生',
-  avatar: '👨‍⚕️',
-  id: 'doctor_001' // 使用固定的医生ID，确保患者端可以匹配
-}
+// 获取登录信息
+const authStore = useAuthStore()
+
+// 医生信息（从登录信息获取）
+const doctorInfo = computed(() => {
+  const user = authStore.userInfo
+  if (user) {
+    return {
+      name: user.username || user.name || '医生',
+      avatar: user.avatar || '👨‍⚕️',
+      id: user.id || user._id || user.userId || 'doctor_001',
+      email: user.email,
+      role: user.role
+    }
+  }
+  // 如果没有登录信息，使用默认值
+  return {
+    name: '医生',
+    avatar: '👨‍⚕️',
+    id: 'doctor_001'
+  }
+})
 
 // 患者信息（从路由参数或选中的患者获取）
 const patientInfo = ref({
@@ -87,6 +107,10 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  // 如果还在岗，自动下岗
+  if (isOnDuty.value) {
+    toggleDuty(false)
+  }
   offMessage()
   disconnectSocket()
 })
@@ -96,17 +120,22 @@ onUnmounted(() => {
  */
 async function initSocketService() {
   try {
+    const doctor = doctorInfo.value
     console.log('🔄 开始初始化 Socket.IO 服务...')
-    console.log('👨‍⚕️ 医生ID:', doctorInfo.id)
+    console.log('👨‍⚕️ 医生ID:', doctor.id)
+    console.log('👨‍⚕️ 医生信息:', doctor)
     console.log('👤 患者ID:', patientInfo.value.id)
     
     // 设置当前用户ID（必须在连接前设置）
-    setCurrentUserId(doctorInfo.id)
+    setCurrentUserId(doctor.id)
     
-    // 连接 Socket.IO
-    await connectSocket(doctorInfo.id, {
-      name: doctorInfo.name,
-      avatar: doctorInfo.avatar
+    // 连接 Socket.IO，传递真实的医生信息
+    await connectSocket(doctor.id, {
+      name: doctor.name,
+      avatar: doctor.avatar,
+      email: doctor.email,
+      role: doctor.role,
+      userId: doctor.id
     })
     
     isConnected.value = true
@@ -115,8 +144,22 @@ async function initSocketService() {
     // 监听接收消息
     onMessage(handleReceiveMessage)
     
-    // 添加欢迎消息
-
+    // 监听上岗/下岗状态确认
+    const socketInstance = getSocketInstance()
+    if (socketInstance) {
+      socketInstance.on('doctor:duty:success', (data: any) => {
+        console.log('✅ 上岗状态更新成功:', data)
+        isOnDuty.value = data.onDuty
+        alert(data.onDuty ? '已上岗' : '已下岗')
+      })
+      
+      socketInstance.on('doctor:duty:error', (error: any) => {
+        console.error('❌ 上岗状态更新失败:', error)
+        alert('操作失败: ' + (error.error || '未知错误'))
+        // 恢复状态
+        isOnDuty.value = !isOnDuty.value
+      })
+    }
     
     scrollToBottom()
   } catch (error: any) {
@@ -214,12 +257,13 @@ async function sendChatMessage() {
     const messageToSend = content
     
     // 先添加到本地消息列表（乐观更新）
+    const doctor = doctorInfo.value
     const doctorMessage: Message = {
       id: Date.now().toString() + Math.random().toString(36).substr(2, 9),
       content: messageToSend,
       sender: 'doctor',
-      senderName: doctorInfo.name,
-      avatar: doctorInfo.avatar,
+      senderName: doctor.name,
+      avatar: doctor.avatar,
       timestamp: Date.now(),
       type: 'text'
     }
@@ -230,7 +274,7 @@ async function sendChatMessage() {
     
     // 通过 Socket.IO 发送消息给患者
     console.log('📤 医生端发送消息:', {
-      fromUserId: doctorInfo.id,
+      fromUserId: doctor.id,
       toUserId: patientInfo.value.id,
       content: messageToSend
     })
@@ -516,6 +560,43 @@ const filteredPatientList = computed(() => {
     patient.id.toLowerCase().includes(keyword)
   )
 })
+
+/**
+ * 切换上岗/下岗状态
+ */
+async function toggleDuty(onDuty: boolean) {
+  try {
+    const doctor = doctorInfo.value
+    const socketInstance = getSocketInstance()
+    
+    if (!socketInstance || !isConnected.value) {
+      alert('未连接，请先连接Socket.IO')
+      return
+    }
+    
+    // 发送上岗/下岗事件
+    socketInstance.emit('doctor:duty', {
+      doctorId: doctor.id,
+      onDuty: onDuty,
+      doctorInfo: {
+        name: doctor.name,
+        avatar: doctor.avatar,
+        email: doctor.email,
+        role: doctor.role
+      }
+    })
+    
+    // 注意：实际状态由服务器确认后更新（通过doctor:duty:success事件）
+    // 这里先乐观更新
+    isOnDuty.value = onDuty
+    
+    console.log(`📤 发送${onDuty ? '上岗' : '下岗'}请求:`, doctor.id)
+  } catch (error: any) {
+    console.error('切换上岗状态失败:', error)
+    alert('操作失败: ' + (error.message || '未知错误'))
+  }
+}
+
 </script>
 
 <template>
@@ -530,6 +611,22 @@ const filteredPatientList = computed(() => {
       <div class="patient-list-panel">
         <div class="patient-list-header">
           <h3 class="patient-list-title">用户列表</h3>
+          <div class="duty-controls">
+            <button 
+              v-if="!isOnDuty"
+              class="duty-btn duty-on"
+              @click.stop="toggleDuty(true)"
+            >
+              上岗
+            </button>
+            <button 
+              v-else
+              class="duty-btn duty-off"
+              @click.stop="toggleDuty(false)"
+            >
+              下岗
+            </button>
+          </div>
         </div>
         <div class="patient-list-search">
           <input
@@ -768,6 +865,41 @@ const filteredPatientList = computed(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+}
+
+.duty-controls {
+  display: flex;
+  align-items: center;
+}
+
+.duty-btn {
+  padding: 6px 16px;
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+
+.duty-btn.duty-on {
+  background-color: #4CAF50;
+  color: #fff;
+}
+
+.duty-btn.duty-on:hover {
+  background-color: #45a049;
+}
+
+.duty-btn.duty-off {
+  background-color: #f44336;
+  color: #fff;
+}
+
+.duty-btn.duty-off:hover {
+  background-color: #da190b;
 }
 
 .patient-list-title {

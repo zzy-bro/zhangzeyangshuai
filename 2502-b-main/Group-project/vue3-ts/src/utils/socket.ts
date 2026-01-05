@@ -16,7 +16,7 @@ let isConnected = false
  * @param userId - 用户ID（医生ID）
  * @param userInfo - 用户信息
  */
-export function connectSocket(userId: string, userInfo: { name: string; avatar?: string }) {
+export function connectSocket(userId: string, userInfo: { name: string; avatar?: string; email?: string; role?: string; gender?: string; age?: number; userId?: string }) {
   return new Promise<Socket>((resolve, reject) => {
     if (socketInstance && isConnected) {
       resolve(socketInstance)

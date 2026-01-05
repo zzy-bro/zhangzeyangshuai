@@ -8,6 +8,8 @@ const http = require('http');
 // 存储在线用户
 const onlineUsers = new Map(); // userId -> socketId
 const userSockets = new Map(); // socketId -> userId
+// 存储在岗医生
+const onDutyDoctors = new Map(); // doctorId -> { doctorInfo, socketId }
 
 /**
  * 初始化 Socket.IO 服务
@@ -70,14 +72,62 @@ function initSocketIO(server) {
       }
     });
 
+    // 医生上岗/下岗
+    socket.on('doctor:duty', (data) => {
+      const { doctorId, onDuty, doctorInfo } = data;
+      
+      if (!doctorId) {
+        socket.emit('doctor:duty:error', {
+          error: '缺少医生ID'
+        });
+        return;
+      }
+      
+      if (onDuty) {
+        // 上岗
+        const socketId = onlineUsers.get(doctorId);
+        if (socketId) {
+          onDutyDoctors.set(doctorId, {
+            doctorInfo: doctorInfo || {},
+            socketId: socketId,
+            onDutyAt: Date.now()
+          });
+          console.log(`✅ 医生上岗: ${doctorId} (${doctorInfo?.name || '未知'})`);
+          console.log(`📋 当前在岗医生:`, Array.from(onDutyDoctors.keys()));
+          
+          // 通知医生上岗成功
+          socket.emit('doctor:duty:success', {
+            doctorId,
+            onDuty: true
+          });
+        } else {
+          console.warn(`⚠️ 医生 ${doctorId} 不在线，无法上岗`);
+          socket.emit('doctor:duty:error', {
+            error: '医生不在线，请先连接Socket.IO'
+          });
+        }
+      } else {
+        // 下岗
+        onDutyDoctors.delete(doctorId);
+        console.log(`👋 医生下岗: ${doctorId}`);
+        console.log(`📋 当前在岗医生:`, Array.from(onDutyDoctors.keys()));
+        
+        // 通知医生下岗成功
+        socket.emit('doctor:duty:success', {
+          doctorId,
+          onDuty: false
+        });
+      }
+    });
+
     // 发送消息
     socket.on('message:send', async (data) => {
       try {
         const { fromUserId, toUserId, content, type = 'text', extra } = data;
 
-        if (!fromUserId || !toUserId || !content) {
+        if (!fromUserId || !content) {
           socket.emit('message:error', {
-            error: '缺少必要参数: fromUserId, toUserId, content'
+            error: '缺少必要参数: fromUserId, content'
           });
           return;
         }
@@ -93,7 +143,7 @@ function initSocketIO(server) {
           status: 'sent'
         };
 
-        console.log(`📨 消息发送: ${fromUserId} -> ${toUserId}`, {
+        console.log(`📨 消息发送: ${fromUserId} -> ${toUserId || '在岗医生'}`, {
           content: content.substring(0, 50) + (content.length > 50 ? '...' : ''),
           type
         });
@@ -101,18 +151,48 @@ function initSocketIO(server) {
         // TODO: 保存消息到数据库
         // await saveMessageToDB(message);
 
-        // 发送给接收者
-        const targetSocketId = onlineUsers.get(toUserId);
-        console.log(`🔍 查找接收者 ${toUserId} 的 Socket ID:`, {
+        // 如果toUserId是doctor_001或未指定，且是患者发送的消息，则发送给在岗医生
+        let targetSocketId = null;
+        let targetUserId = toUserId;
+        
+        if (!toUserId || toUserId === 'doctor_001' || toUserId.startsWith('doctor_')) {
+          // 患者发送给医生，查找在岗医生
+          if (onDutyDoctors.size > 0) {
+            // 如果有多个在岗医生，使用轮询分配（简单实现：选择第一个）
+            const onDutyDoctorIds = Array.from(onDutyDoctors.keys());
+            // 可以根据消息数量或其他策略选择医生
+            const selectedDoctorId = onDutyDoctorIds[0];
+            const onDutyDoctor = onDutyDoctors.get(selectedDoctorId);
+            targetSocketId = onDutyDoctor.socketId;
+            targetUserId = selectedDoctorId;
+            message.toUserId = selectedDoctorId;
+            console.log(`🎯 消息分配给在岗医生: ${selectedDoctorId} (${onDutyDoctor.doctorInfo?.name || '未知'})`);
+          } else {
+            // 没有在岗医生，尝试发送给指定的医生ID
+            targetSocketId = onlineUsers.get(toUserId || 'doctor_001');
+            if (!targetSocketId) {
+              console.log(`⚠️ 没有在岗医生，且用户 ${toUserId || 'doctor_001'} 不在线，消息将保存到数据库`);
+              console.log(`📋 当前在线用户:`, Array.from(onlineUsers.keys()));
+              console.log(`📋 当前在岗医生:`, Array.from(onDutyDoctors.keys()));
+              // TODO: 保存离线消息
+            }
+          }
+        } else {
+          // 指定了具体的接收者，直接发送
+          targetSocketId = onlineUsers.get(toUserId);
+        }
+        
+        console.log(`🔍 查找接收者 ${targetUserId} 的 Socket ID:`, {
           targetSocketId,
-          onlineUsers: Array.from(onlineUsers.entries())
+          onlineUsers: Array.from(onlineUsers.entries()),
+          onDutyDoctors: Array.from(onDutyDoctors.entries())
         });
         
         if (targetSocketId) {
           io.to(targetSocketId).emit('message:receive', message);
-          console.log(`✅ 消息已送达: ${toUserId} (Socket ID: ${targetSocketId})`);
+          console.log(`✅ 消息已送达: ${targetUserId} (Socket ID: ${targetSocketId})`);
         } else {
-          console.log(`⚠️ 用户 ${toUserId} 不在线，消息将保存到数据库`);
+          console.log(`⚠️ 用户 ${targetUserId} 不在线，消息将保存到数据库`);
           console.log(`📋 当前在线用户:`, Array.from(onlineUsers.keys()));
           // TODO: 保存离线消息
         }
@@ -183,6 +263,11 @@ function initSocketIO(server) {
       if (userId) {
         onlineUsers.delete(userId);
         userSockets.delete(socket.id);
+        // 如果是在岗医生，也要从在岗列表中移除
+        if (onDutyDoctors.has(userId)) {
+          onDutyDoctors.delete(userId);
+          console.log(`👋 在岗医生断开连接并自动下岗: ${userId}`);
+        }
         console.log(`👋 用户断开连接: ${userId}`);
         
         // 广播用户下线
@@ -218,9 +303,25 @@ function isUserOnline(userId) {
   return onlineUsers.has(userId);
 }
 
+/**
+ * 获取在岗医生列表
+ */
+function getOnDutyDoctors() {
+  return Array.from(onDutyDoctors.keys());
+}
+
+/**
+ * 检查医生是否在岗
+ */
+function isDoctorOnDuty(doctorId) {
+  return onDutyDoctors.has(doctorId);
+}
+
 module.exports = {
   initSocketIO,
   getOnlineUsers,
-  isUserOnline
+  isUserOnline,
+  getOnDutyDoctors,
+  isDoctorOnDuty
 };
 
