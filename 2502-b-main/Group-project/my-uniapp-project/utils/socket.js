@@ -3,8 +3,8 @@
  * 用于患者端移动应用
  */
 
-// Socket.IO 服务器地址
-const SOCKET_URL = 'http://localhost:3000'
+// Socket.IO 服务器地址 - 从config.js导入
+import { SOCKET_URL } from './config.js'
 
 let socketInstance = null
 let isConnected = false

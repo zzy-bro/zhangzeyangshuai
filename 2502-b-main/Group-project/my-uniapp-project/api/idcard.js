@@ -2,8 +2,7 @@
  * 身份证实名认证API
  */
 import { getToken } from '@/utils/auth.js';
-
-const API_BASE_URL = 'http://localhost:3000/api';
+import { API_BASE_URL } from '@/utils/config.js';
 
 /**
  * OCR识别身份证（只上传图片，自动识别姓名和身份证号）
@@ -95,6 +94,89 @@ export function ocrRecognizeIdCard(frontImagePath, backImagePath) {
       fail: (err) => {
         console.error('OCR识别请求失败:', err);
         reject(new Error('OCR识别请求失败: ' + (err.errMsg || '网络错误')));
+      }
+    });
+  });
+}
+
+/**
+ * 人脸身份证比对认证（使用图二中的AppCode）
+ * @param {String} name 姓名
+ * @param {String} idNumber 身份证号
+ * @param {String} frontImageId 正面图片ID（可选，如果传了faceImageId）
+ * @param {String} backImageId 反面图片ID（可选）
+ * @param {String} faceImageId 人脸照片ID（可选，优先使用）
+ */
+export function faceVerifyIdCard(name, idNumber, frontImageId, backImageId, faceImageId) {
+  return new Promise((resolve, reject) => {
+    const token = getToken();
+    const header = {};
+    if (token) {
+      header.Authorization = `Bearer ${token}`;
+    }
+
+    const requestUrl = `${API_BASE_URL}/idcard/face-verify`;
+    console.log('📤 开始调用人脸身份证比对API...');
+    console.log('📤 API地址:', requestUrl);
+    console.log('📤 参数:', { name, idNumber, frontImageId, backImageId, faceImageId });
+    
+    uni.request({
+      url: requestUrl,
+      method: 'POST',
+      header: {
+        'Content-Type': 'application/json',
+        ...header
+      },
+      data: {
+        name: name.trim(),
+        idNumber: idNumber.trim().toUpperCase(),
+        frontImageId: frontImageId || '',
+        backImageId: backImageId || '',
+        faceImageId: faceImageId || '' // 优先使用人脸照片
+      },
+      timeout: 30000, // 30秒超时
+      success: (res) => {
+        console.log('📥 收到响应:', {
+          statusCode: res.statusCode,
+          data: res.data
+        });
+        
+        if (res.statusCode === 200) {
+          resolve(res.data);
+        } else {
+          const errorMsg = res.data?.message || res.data?.error || `请求失败 (HTTP ${res.statusCode})`;
+          console.error('❌ 服务器返回错误:', {
+            statusCode: res.statusCode,
+            message: errorMsg,
+            data: res.data
+          });
+          reject(new Error(errorMsg));
+        }
+      },
+      fail: (err) => {
+        console.error('❌ 人脸身份证比对请求失败:', err);
+        console.error('❌ 请求URL:', requestUrl);
+        console.error('❌ API_BASE_URL:', API_BASE_URL);
+        console.error('❌ 错误详情:', JSON.stringify(err, null, 2));
+        
+        // 根据错误类型提供更详细的错误信息
+        let errorMessage = '人脸身份证比对请求失败';
+        
+        if (err.errMsg) {
+          if (err.errMsg.includes('timeout') || err.errMsg.includes('超时')) {
+            errorMessage = `请求超时\n\n请检查：\n1. 后端服务是否正常运行（${API_BASE_URL}）\n2. 网络连接是否正常\n3. 服务器响应是否过慢`;
+          } else if (err.errMsg.includes('fail') || err.errMsg.includes('失败')) {
+            errorMessage = `网络请求失败\n\n请检查：\n1. 后端服务是否启动（${API_BASE_URL}）\n2. 网络连接是否正常\n3. 接口地址是否正确\n4. 是否有CORS跨域问题`;
+          } else if (err.errMsg.includes('abort')) {
+            errorMessage = '请求被取消';
+          } else {
+            errorMessage = `请求失败: ${err.errMsg}`;
+          }
+        } else {
+          errorMessage = `网络请求失败: ${JSON.stringify(err)}`;
+        }
+        
+        reject(new Error(errorMessage));
       }
     });
   });
