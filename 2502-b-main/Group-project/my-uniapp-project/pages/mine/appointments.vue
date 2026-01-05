@@ -292,6 +292,16 @@ export default {
         }
 
         console.log('✅ 支付订单创建成功，支付方式:', res.payMethod || '未知');
+        if (res.isMock || res.fallback) {
+          console.log('🎭 当前使用模拟支付（支付宝沙箱不可用）');
+          if (res.fallback) {
+            uni.showToast({
+              title: '已切换到模拟支付',
+              icon: 'none',
+              duration: 2000
+            });
+          }
+        }
         console.log('🔍 调试信息 - payUrl长度:', res.payUrl?.length || 0);
         console.log('🔍 调试信息 - payUrl前100字符:', res.payUrl?.substring(0, 100) || '无');
         console.log('🔍 调试信息 - payUrl是否包含gateway.do:', res.payUrl?.includes('gateway.do') || false);
@@ -307,7 +317,19 @@ export default {
           return;
         }
 
-        // 检查 payUrl 是否包含完整的支付参数
+        // 如果是模拟支付，直接跳转（不需要检查 gateway.do）
+        if (res.isMock || res.payMethod === 'mock') {
+          console.log('🎭 使用模拟支付');
+          // 直接跳转到模拟支付页面
+          if (typeof window !== 'undefined') {
+            setTimeout(() => {
+              window.location.href = res.payUrl;
+            }, 100);
+          }
+          return;
+        }
+        
+        // 检查 payUrl 是否包含完整的支付参数（仅对真实支付宝支付）
         if (!res.payUrl.includes('gateway.do') || !res.payUrl.includes('?')) {
           uni.showToast({
             title: '支付URL不完整，请联系客服',

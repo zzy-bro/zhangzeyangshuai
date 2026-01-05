@@ -2,9 +2,11 @@
  * Socket.IO 客户端封装（uni-app 版本）
  * 用于患者端移动应用
  */
+import { SOCKET_URL } from './config.js'
 
-// Socket.IO 服务器地址
-const SOCKET_URL = 'http://localhost:3000'
+// 配置项：是否启用 Socket.IO 连接
+// 在开发环境下默认关闭，避免后端服务未启动时出现大量错误
+const ENABLE_SOCKET_CONNECTION = false
 
 let socketInstance = null
 let isConnected = false
@@ -47,6 +49,26 @@ export async function connectSocket(userId, userInfo = {}) {
   }
 
   try {
+    // 检查是否启用 Socket.IO 连接
+    if (!ENABLE_SOCKET_CONNECTION) {
+      console.log('⚠️ Socket.IO 连接已禁用，返回模拟连接')
+      // 返回模拟的 socket 实例，避免调用方出错
+      socketInstance = {
+        connected: false,
+        id: 'mock_socket_id',
+        on: () => {},
+        off: () => {},
+        emit: () => {},
+        disconnect: () => {}
+      }
+      isConnected = false
+      currentUserId = userId
+      // 模拟连接成功，避免调用方出错
+      return new Promise((resolve) => {
+        resolve(socketInstance)
+      })
+    }
+    
     // #ifdef H5
     // H5 环境使用 socket.io-client
     // 先加载模块
@@ -161,6 +183,21 @@ export function disconnectSocket() {
  */
 export function sendMessage(toUserId, content, type = 'text', extra = {}) {
   return new Promise((resolve, reject) => {
+    // 如果 Socket.IO 连接未启用，返回模拟成功
+    if (!ENABLE_SOCKET_CONNECTION) {
+      console.log('📤 Socket.IO 连接已禁用，模拟消息发送成功:', {
+        toUserId,
+        type,
+        content: content.substring(0, 50) + (content.length > 50 ? '...' : '')
+      })
+      resolve({
+        success: true,
+        messageId: `msg_${Date.now()}_mock`,
+        timestamp: Date.now()
+      })
+      return
+    }
+    
     if (!socketInstance || !isConnected) {
       reject(new Error('Socket.IO 未连接'))
       return

@@ -78,16 +78,76 @@
                 <text class="service-desc">门诊号源在线预约</text>
               </view>
               
-              <view class="service-card" @click="navigateToAppointment">
+              <view class="service-card" @click="navigateToInternetAppointment">
                 <view class="service-icon internet"></view>
                 <text class="service-title">互联网预约</text>
                 <text class="service-desc">足不出户在线问诊</text>
               </view>
               
-              <view class="service-card" @click="navigateToAppointment">
+              <view class="service-card" @click="navigateToSmartConsult">
                 <view class="service-icon guide"></view>
                 <text class="service-title">智能导诊</text>
                 <text class="service-desc">症状自测精准导医</text>
+              </view>
+            </view>
+            
+            <!-- 就诊指南 -->
+            <view class="guide-section">
+              <view class="section-header">
+                <text class="section-title">就诊指南</text>
+              </view>
+              <view class="guide-content">
+                <view class="guide-item">
+                  <view class="guide-icon">📅</view>
+                  <view class="guide-info">
+                    <text class="guide-title">门诊时间</text>
+                    <text class="guide-desc">周一至周五：8:00-17:00；周六：8:00-12:00</text>
+                  </view>
+                </view>
+                <view class="guide-item">
+                  <view class="guide-icon">💰</view>
+                  <view class="guide-info">
+                    <text class="guide-title">挂号费用</text>
+                    <text class="guide-desc">普通号：10元；专家号：50-100元</text>
+                  </view>
+                </view>
+                <view class="guide-item">
+                  <view class="guide-icon">📱</view>
+                  <view class="guide-info">
+                    <text class="guide-title">预约方式</text>
+                    <text class="guide-desc">支持在线预约、电话预约、现场预约</text>
+                  </view>
+                </view>
+                <view class="guide-item">
+                  <view class="guide-icon">👨‍⚕️</view>
+                  <view class="guide-info">
+                    <text class="guide-title">就诊流程</text>
+                    <text class="guide-desc">1. 预约挂号 → 2. 到院签到 → 3. 候诊 → 4. 就诊 → 5. 缴费 → 6. 取药/检查</text>
+                  </view>
+                </view>
+              </view>
+            </view>
+            
+            <!-- 医院联系方式 -->
+            <view class="contact-section">
+              <view class="section-header">
+                <text class="section-title">联系方式</text>
+              </view>
+              <view class="contact-content">
+                <view class="contact-item">
+                  <view class="contact-icon">📞</view>
+                  <view class="contact-info">
+                    <text class="contact-label">咨询电话</text>
+                    <text class="contact-value">{{ hospital.phone || '010-58266699' }}</text>
+                  </view>
+                </view>
+                <view class="contact-item">
+                  <view class="contact-icon">📍</view>
+                  <view class="contact-info">
+                    <text class="contact-label">医院地址</text>
+                    <text class="contact-value">{{ hospital.address }}</text>
+                  </view>
+                </view>
               </view>
             </view>
         </view>
@@ -611,6 +671,20 @@ const navigateToAppointment = () => {
   }
 }
 
+// 跳转到互联网预约页面
+const navigateToInternetAppointment = () => {
+  uni.navigateTo({
+    url: `/pages/doctor/appointment-register`
+  })
+}
+
+// 跳转到智能导诊页面
+const navigateToSmartConsult = () => {
+  uni.navigateTo({
+    url: `/pages/online-consult/index`
+  })
+}
+
 // 监听activeTab变化，当切换到交通指南时初始化地图
 watch(activeTab, (newTab) => {
   if (newTab === 'transport') {
@@ -883,6 +957,112 @@ onMounted(() => {
         font-size: 22rpx;
         color: #666;
         text-align: center;
+      }
+    }
+  }
+  
+  // 就诊指南
+  .guide-section {
+    margin-top: 40rpx;
+    background: #fff;
+    border-radius: 16rpx;
+    padding: 30rpx;
+    box-shadow: 0 2rpx 10rpx rgba(0, 0, 0, 0.05);
+    
+    .section-header {
+      margin-bottom: 20rpx;
+      
+      .section-title {
+        font-size: 32rpx;
+        font-weight: bold;
+        color: #333;
+      }
+    }
+    
+    .guide-content {
+      display: flex;
+      flex-direction: column;
+      gap: 24rpx;
+      
+      .guide-item {
+        display: flex;
+        gap: 20rpx;
+        align-items: flex-start;
+        
+        .guide-icon {
+          font-size: 40rpx;
+          margin-top: 4rpx;
+        }
+        
+        .guide-info {
+          flex: 1;
+          
+          .guide-title {
+            font-size: 28rpx;
+            font-weight: bold;
+            color: #333;
+            display: block;
+            margin-bottom: 8rpx;
+          }
+          
+          .guide-desc {
+            font-size: 24rpx;
+            color: #666;
+            line-height: 1.5;
+          }
+        }
+      }
+    }
+  }
+  
+  // 联系方式
+  .contact-section {
+    margin-top: 24rpx;
+    background: #fff;
+    border-radius: 16rpx;
+    padding: 30rpx;
+    box-shadow: 0 2rpx 10rpx rgba(0, 0, 0, 0.05);
+    
+    .section-header {
+      margin-bottom: 20rpx;
+      
+      .section-title {
+        font-size: 32rpx;
+        font-weight: bold;
+        color: #333;
+      }
+    }
+    
+    .contact-content {
+      display: flex;
+      flex-direction: column;
+      gap: 24rpx;
+      
+      .contact-item {
+        display: flex;
+        gap: 20rpx;
+        align-items: center;
+        
+        .contact-icon {
+          font-size: 40rpx;
+        }
+        
+        .contact-info {
+          flex: 1;
+          
+          .contact-label {
+            font-size: 24rpx;
+            color: #999;
+            display: block;
+            margin-bottom: 4rpx;
+          }
+          
+          .contact-value {
+            font-size: 28rpx;
+            color: #333;
+            font-weight: bold;
+          }
+        }
       }
     }
   }

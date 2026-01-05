@@ -347,14 +347,27 @@ const handleAccountLogin = async () => {
   loading.value = true
   
   try {
+    // 去除用户名和密码的前后空格
+    const trimmedUsername = accountForm.value.username ? accountForm.value.username.trim() : '';
+    const trimmedPassword = accountForm.value.password ? accountForm.value.password.trim() : '';
+    
+    console.log('📤 发送登录请求:', {
+      username: trimmedUsername ? `${trimmedUsername.substring(0, 3)}***` : '(空)',
+      passwordLength: trimmedPassword.length,
+      hasUsername: !!trimmedUsername,
+      hasPassword: !!trimmedPassword
+    });
+    
     const res = await request({
       url: '/auth/login',
       method: 'POST',
       data: {
-        username: accountForm.value.username,
-        password: accountForm.value.password
+        username: trimmedUsername,
+        password: trimmedPassword
       },
-      needAuth: false
+      needAuth: false,
+      showLoading: true,
+      showError: false // 手动处理错误提示
     })
     
     if (res.success && res.token) {
@@ -366,13 +379,13 @@ const handleAccountLogin = async () => {
         // 统一保存为对象，方便后续直接读取
         uni.setStorageSync('userInfo', res.data)
 
-        // 以用户ID（或用户名）作为 key，实现“每个用户一份资料”
+        // 以用户ID（或用户名）作为 key，实现"每个用户一份资料"
         const userId = res.data.id || res.data._id || res.data.userId || res.data.username
         try {
           // 读取现有的所有用户资料映射
           const allProfiles = uni.getStorageSync('userProfilesById') || {}
 
-          // 取出当前用户已有资料，没有则初始化默认资料
+          // 优先使用后端返回的数据库数据，其次使用本地缓存，最后用默认值
           let profile = allProfiles[userId] || {
             avatarUrl: 'https://dummyimage.com/200x200/4a90e2/ffffff&text=Avatar',
             nickname: res.data.username || '用户昵称',
@@ -381,6 +394,29 @@ const handleAccountLogin = async () => {
             authStatus: '未认证',
             realname: '',
             idCard: ''
+          }
+
+          // 用后端返回的数据库数据更新本地资料（数据库数据优先）
+          if (res.data.avatarUrl !== undefined && res.data.avatarUrl !== null) {
+            profile.avatarUrl = res.data.avatarUrl || profile.avatarUrl || 'https://dummyimage.com/200x200/4a90e2/ffffff&text=Avatar'
+          }
+          if (res.data.nickname !== undefined && res.data.nickname !== null) {
+            profile.nickname = res.data.nickname || profile.nickname || res.data.username || '用户昵称'
+          }
+          if (res.data.gender !== undefined && res.data.gender !== null) {
+            profile.gender = res.data.gender || profile.gender || '保密'
+          }
+          if (res.data.phone !== undefined && res.data.phone !== null) {
+            profile.phone = res.data.phone || profile.phone || ''
+          }
+          if (res.data.authStatus !== undefined && res.data.authStatus !== null) {
+            profile.authStatus = res.data.authStatus || profile.authStatus || '未认证'
+          }
+          if (res.data.realname !== undefined && res.data.realname !== null) {
+            profile.realname = res.data.realname || profile.realname || ''
+          }
+          if (res.data.idCard !== undefined && res.data.idCard !== null) {
+            profile.idCard = res.data.idCard || profile.idCard || ''
           }
 
           // 确保昵称至少是当前用户名
@@ -402,6 +438,14 @@ const handleAccountLogin = async () => {
 
           // 兼容旧逻辑：同时保留一份当前用户的 userProfile
           uni.setStorageSync('userProfile', profile)
+
+          console.log('✅ 登录成功，已同步用户资料:', {
+            userId,
+            avatarUrl: profile.avatarUrl ? '已设置' : '未设置',
+            nickname: profile.nickname,
+            gender: profile.gender,
+            phone: profile.phone || '未设置'
+          })
         } catch (e) {
           console.warn('同步登录用户信息到全局失败:', e)
         }
@@ -440,7 +484,26 @@ const handleAccountLogin = async () => {
     }
   } catch (error) {
     console.error('登录失败:', error)
-    const errorMsg = error.message || error.msg || '登录失败，请检查网络连接'
+    // 处理不同类型的错误
+    let errorMsg = '登录失败，请检查网络连接'
+    
+    if (error.message) {
+      errorMsg = error.message
+    } else if (error.msg) {
+      errorMsg = error.msg
+    } else if (error.errMsg) {
+      // uni.request 的 fail 错误
+      if (error.errMsg.includes('timeout')) {
+        errorMsg = '请求超时，请检查网络连接'
+      } else if (error.errMsg.includes('fail')) {
+        errorMsg = '网络请求失败，请检查后端服务是否正常运行（http://localhost:3000）'
+      } else {
+        errorMsg = error.errMsg
+      }
+    } else if (typeof error === 'string') {
+      errorMsg = error
+    }
+    
     errorMessage.value = errorMsg
     uni.showToast({
       title: errorMsg,
