@@ -69,7 +69,7 @@
               class="chat-image"
               @click="previewChatImage(msg.content)"
             ></image>
-          </view>
+        </view>
         </view>
         <view v-if="msg.isMe" class="patient-avatar-small">👤</view>
       </view>
@@ -132,6 +132,8 @@ import {
   isSocketConnected as checkSocketConnected
 } from '@/utils/socket.js'
 import { saveConsultation } from '@/utils/consultationStorage.js'
+import { getUserInfo } from '@/utils/auth.js'
+import request from '@/utils/request.js'
 
 interface PatientInfo {
   name: string
@@ -148,10 +150,11 @@ interface ChatMessage {
   avatar?: string
 }
 
+// 患者信息（从登录信息或全局数据获取）
 const patientInfo = ref<PatientInfo>({
-  name: '王先生',
-  gender: '男',
-  age: 30
+  name: '患者',
+  gender: '未知',
+  age: 0
 })
 
 const symptomDescription = ref('')
@@ -174,16 +177,112 @@ function getCurrentPatientId(): string | null {
 }
 
 /**
- * 保存咨询记录到本地存储
+ * 从后端获取最新消息历史
  */
-function saveCurrentConsultation() {
+async function loadLatestMessagesFromServer(): Promise<ChatMessage[]> {
   try {
+    const userInfo = getUserInfo()
+    const patientId = currentPatientId || userInfo?.id || userInfo?._id || userInfo?.userId || null
+    
+    if (!patientId || !doctorId.value) {
+      console.warn('⚠️ 无法获取最新消息：缺少患者ID或医生ID')
+      return []
+    }
+    
+    console.log('🔄 从后端获取最新消息历史...', { patientId, doctorId: doctorId.value })
+    
+    const response = await request({
+      url: `/chat/history?userId=${patientId}&targetId=${doctorId.value}&limit=200`,
+      method: 'GET'
+    })
+    
+    if (response.success && response.messages && response.messages.length > 0) {
+      console.log('✅ 从后端获取到', response.messages.length, '条最新消息')
+      
+      // 转换为本地消息格式
+      const serverMessages: ChatMessage[] = response.messages.map((msg: any) => ({
+        id: msg.messageId || msg._id || msg.id,
+        content: msg.content || '',
+        type: msg.type || 'text',
+        isMe: msg.fromUserId === patientId, // 如果fromUserId是患者ID，则是患者发送的
+        timestamp: msg.timestamp || (msg.createdAt ? new Date(msg.createdAt).getTime() : Date.now()),
+        avatar: ''
+      }))
+      
+      return serverMessages
+    } else {
+      console.log('ℹ️ 后端没有消息历史')
+      return []
+    }
+  } catch (error) {
+    console.error('❌ 从后端获取最新消息失败:', error)
+    return []
+  }
+}
+
+/**
+ * 保存咨询记录到本地存储（会先从后端获取最新消息）
+ */
+async function saveCurrentConsultation() {
+  try {
+    // 获取患者ID（优先使用登录用户ID）
+    const userInfo = getUserInfo()
+    let patientId = currentPatientId || userInfo?.id || userInfo?._id || userInfo?.userId || userInfo?.username || userInfo?.phone || null
+    
+    // 如果还是没有patientId，尝试从消息中提取（第一条消息的发送者）
+    if (!patientId && messages.value.length > 0) {
+      const firstPatientMessage = messages.value.find(msg => msg.isMe)
+      if (firstPatientMessage) {
+        // 从消息ID或其他信息中提取（这里可能需要根据实际情况调整）
+        console.warn('⚠️ 无法获取患者ID，尝试从消息中提取')
+      }
+    }
+    
+    // 如果还是没有，使用默认ID（确保至少能保存）
+    if (!patientId) {
+      patientId = `patient_${Date.now()}`
+      console.warn('⚠️ 无法获取患者ID，使用临时ID:', patientId)
+    }
+    
+    console.log('💾 保存咨询记录 - 患者ID:', patientId, '用户信息:', {
+      hasUserInfo: !!userInfo,
+      currentPatientId: currentPatientId,
+      userInfoKeys: userInfo ? Object.keys(userInfo) : []
+    })
+    
+    // 先从后端获取最新消息历史
+    const serverMessages = await loadLatestMessagesFromServer()
+    
+    // 合并本地消息和服务器消息（去重，保留最新的）
+    const messageMap = new Map<string, ChatMessage>()
+    
+    // 先添加本地消息
+    messages.value.forEach(msg => {
+      const key = msg.id || `${msg.timestamp}_${msg.content}`
+      messageMap.set(key, msg)
+    })
+    
+    // 添加服务器消息（如果有相同的ID则更新，否则添加）
+    serverMessages.forEach(msg => {
+      const key = msg.id || `${msg.timestamp}_${msg.content}`
+      const existing = messageMap.get(key)
+      if (!existing || (existing.timestamp < msg.timestamp)) {
+        messageMap.set(key, msg)
+      }
+    })
+    
+    // 转换为数组并按时间排序
+    const allMessages = Array.from(messageMap.values()).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
+    
+    console.log('📋 合并后的消息数量:', allMessages.length, '（本地:', messages.value.length, '服务器:', serverMessages.length, '）')
+    
     const consultationData = {
       id: currentConsultationId, // 如果存在则更新，否则创建新记录
       patientInfo: {
         name: patientInfo.value.name,
         gender: patientInfo.value.gender,
-        age: patientInfo.value.age
+        age: patientInfo.value.age,
+        id: patientId // 添加患者ID到patientInfo中
       },
       symptomDescription: symptomDescription.value,
       symptomImages: symptomImages.value.map((img: any) => ({
@@ -191,22 +290,49 @@ function saveCurrentConsultation() {
         thumb: img.thumb || img.path,
         type: img.type || 'image'
       })),
-      messages: messages.value.map(msg => ({
-        id: msg.id,
-        content: msg.content,
-        type: msg.type,
-        isMe: msg.isMe,
-        timestamp: msg.timestamp
-      })),
+      doctorId: doctorId.value, // 确保包含医生ID
+      patientId: patientId, // 确保包含患者ID
+      messages: allMessages.map(msg => {
+        // 对于图片消息，确保保存完整的图片数据
+        const messageData: any = {
+          id: msg.id,
+          content: msg.content,
+          type: msg.type,
+          isMe: msg.isMe,
+          timestamp: msg.timestamp
+        }
+        
+        // 如果是图片消息，确保 content 包含图片数据（base64 或 URL）
+        if (msg.type === 'image') {
+          // 确保图片内容被保存（base64 或 URL）
+          messageData.content = msg.content || ''
+          // 添加标识，表示这是图片消息
+          messageData.isImage = true
+          // 记录图片大小（用于调试）
+          const imageSize = msg.content ? msg.content.length : 0
+          if (imageSize > 0) {
+            console.log('📸 保存图片消息:', {
+              messageId: msg.id,
+              imageSize: `${(imageSize / 1024).toFixed(2)} KB`,
+              isBase64: msg.content.startsWith('data:image')
+            })
+          }
+        }
+        
+        return messageData
+      }),
       doctorId: doctorId.value,
-      patientId: currentPatientId
+      patientId: patientId // 确保患者ID被保存
     }
     
-    const savedId = saveConsultation(consultationData)
-    if (!currentConsultationId) {
+    // 保存咨询记录，传递患者ID确保数据隔离
+    const savedId = saveConsultation(consultationData, patientId)
+    // 更新当前咨询记录ID（如果之前没有，现在有了）
+    if (!currentConsultationId || currentConsultationId !== savedId) {
       currentConsultationId = savedId
+      console.log('📝 更新当前咨询记录ID:', savedId)
     }
-    console.log('✅ 咨询记录已保存:', savedId)
+    console.log('✅ 咨询记录已保存（包含最新消息）:', savedId, '患者ID:', patientId, '消息数:', allMessages.length)
   } catch (error) {
     console.error('❌ 保存咨询记录失败:', error)
   }
@@ -221,6 +347,19 @@ onMounted(async () => {
     // 设置咨询记录ID（如果存在，说明是恢复之前的咨询）
     if (consultData.consultationId) {
       currentConsultationId = consultData.consultationId
+      console.log('✅ 恢复咨询记录ID:', currentConsultationId, '（从"我的咨询"进入，不会创建新记录）')
+    }
+    
+    // 设置医生ID（如果传递了，确保使用同一个医生）
+    if (consultData.doctorId) {
+      doctorId.value = consultData.doctorId
+      console.log('✅ 恢复医生ID:', doctorId.value, '（确保使用同一个医生，不会创建新记录）')
+    }
+    
+    // 设置患者ID（如果传递了）
+    if (consultData.patientId) {
+      currentPatientId = consultData.patientId
+      console.log('✅ 恢复患者ID:', currentPatientId)
     }
     
     // 设置病情描述
@@ -233,6 +372,10 @@ onMounted(async () => {
         name: consultData.patient.name,
         gender: consultData.patient.gender,
         age: consultData.patient.age
+      }
+      // 如果患者信息中有ID，也设置到currentPatientId
+      if (consultData.patient.id) {
+        currentPatientId = consultData.patient.id
       }
     }
     // 设置图片/视频（保留完整文件对象，包含 type 和 path/thumb）
@@ -265,11 +408,16 @@ onMounted(async () => {
   await initSocketService()
 })
 
-// 监听消息变化，自动保存
+// 监听消息变化，自动保存并滚动到底部
 watch(messages, () => {
   // 当有消息时自动保存
   if (messages.value.length > 0) {
+    // 确保消息按时间排序（最新的在底部）
+    messages.value.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
     saveCurrentConsultation()
+    
+    // 自动滚动到底部显示最新消息
+    scrollToBottom()
   }
 }, { deep: true })
 
@@ -290,16 +438,33 @@ async function initSocketService() {
     
     console.log('🔄 开始初始化 Socket.IO 服务...')
     
-    // 获取用户ID（实际应该从登录信息获取）
-    // 使用固定的患者ID，确保医生端可以匹配
-    // 如果有多个患者，应该使用不同的ID（比如从登录信息获取）
-    const userId = 'patient_001'
+    // 从登录信息获取用户ID
+    const userInfo = getUserInfo()
+    let userId = null
+    
+    if (userInfo) {
+      // 优先使用登录信息中的ID（尝试多种字段）
+      userId = userInfo.id || userInfo._id || userInfo.userId || userInfo.username || userInfo.phone
+      console.log('✅ 从登录信息获取患者ID:', userId, '用户信息字段:', Object.keys(userInfo))
+    }
+    
+    // 如果还是没有，使用默认ID
+    if (!userId) {
+      userId = `patient_${Date.now()}`
+      console.warn('⚠️ 未找到登录信息，使用临时患者ID:', userId)
+    }
+    
     currentPatientId = userId // 保存当前患者ID
     console.log('👤 患者ID:', userId)
+    console.log('👤 患者信息:', patientInfo.value)
     
-    // 连接 Socket.IO
+    // 连接 Socket.IO，传递真实的用户信息
     await connectSocket(userId, {
-      name: patientInfo.value.name
+      name: patientInfo.value.name,
+      avatar: userInfo?.avatar || '👤',
+      gender: patientInfo.value.gender,
+      age: patientInfo.value.age,
+      userId: userId
     })
     
     socketConnected.value = true
@@ -308,11 +473,62 @@ async function initSocketService() {
     // 监听接收消息
     onMessage(handleReceiveMessage)
     
+    // 连接成功后，先从后端加载最新消息历史
+    // 如果是从"我的咨询"进入（已有消息），则从后端补充最新消息
+    // 如果是新咨询，则从后端加载所有消息
+    try {
+      const serverMessages = await loadLatestMessagesFromServer()
+      if (serverMessages.length > 0) {
+        console.log('✅ 从后端加载', serverMessages.length, '条最新消息')
+        
+        // 合并到本地消息（去重）
+        const messageMap = new Map<string, ChatMessage>()
+        
+        // 先添加本地消息（如果是从"我的咨询"进入，这些消息已经存在）
+        messages.value.forEach(msg => {
+          const key = msg.id || `${msg.timestamp}_${msg.content}`
+          messageMap.set(key, msg)
+        })
+        
+        // 添加服务器消息（如果有相同的ID则更新，否则添加）
+        serverMessages.forEach(msg => {
+          const key = msg.id || `${msg.timestamp}_${msg.content}`
+          const existing = messageMap.get(key)
+          if (!existing || (existing.timestamp < msg.timestamp)) {
+            messageMap.set(key, msg)
+          }
+        })
+        
+        // 更新消息列表（按时间排序）
+        messages.value = Array.from(messageMap.values()).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
+        
+        // 滚动到底部
+        nextTick(() => {
+          scrollToBottom()
+        })
+      } else if (messages.value.length === 0) {
+        // 如果后端没有消息，且本地也没有消息，说明是新咨询
+        console.log('ℹ️ 后端和本地都没有消息，这是新咨询')
+      } else {
+        // 后端没有消息，但本地有消息（从"我的咨询"进入）
+        console.log('ℹ️ 后端没有新消息，使用本地消息（从"我的咨询"进入）')
+      }
+    } catch (error) {
+      console.error('❌ 加载最新消息失败:', error)
+      // 即使加载失败，也继续使用本地消息
+      if (messages.value.length > 0) {
+        console.log('✅ 使用本地消息（从"我的咨询"进入）')
+      }
+    }
+    
     // 连接成功后，自动发送咨询信息给医生
     await sendConsultInfoToDoctor()
     
-    // 初始化保存咨询记录
+    // 初始化保存咨询记录（会再次从后端获取最新消息）
     saveCurrentConsultation()
+    
+    // 确保滚动到底部显示最新消息
+    scrollToBottom()
     
     uni.hideLoading()
     uni.showToast({
@@ -404,12 +620,44 @@ async function convertImageToBase64(imagePath: string): Promise<string> {
  */
 async function sendConsultInfoToDoctor() {
   try {
+    // 如果已经有咨询记录ID，说明这是继续之前的咨询，不需要重新发送咨询信息
+    if (currentConsultationId) {
+      console.log('ℹ️ 这是已有咨询记录，跳过发送咨询信息')
+      return
+    }
+    
+    // 检查是否有有效的咨询内容（症状描述或图片）
+    const hasContent = symptomDescription.value && symptomDescription.value.trim().length > 0
+    const hasImages = symptomImages.value && symptomImages.value.length > 0
+    
+    // 如果既没有症状描述也没有图片，就不发送
+    if (!hasContent && !hasImages) {
+      console.log('ℹ️ 没有咨询内容，跳过发送咨询信息')
+      return
+    }
+    
     // 先发送文本格式的咨询信息（确保基本信息能送达）
     let consultContent = ''
-    consultContent += `患者信息：${patientInfo.value.name} ${patientInfo.value.gender} ${patientInfo.value.age}岁\n\n`
-    if (symptomDescription.value) {
-      consultContent += `症状描述：${symptomDescription.value}\n\n`
+    
+    // 构建患者信息（只包含有效信息）
+    const patientName = patientInfo.value.name && patientInfo.value.name.trim() ? patientInfo.value.name.trim() : ''
+    const patientGender = patientInfo.value.gender && patientInfo.value.gender.trim() ? patientInfo.value.gender.trim() : ''
+    const patientAge = patientInfo.value.age && patientInfo.value.age > 0 ? patientInfo.value.age : 0
+    
+    // 只有当患者信息有效时才添加
+    if (patientName || patientGender || patientAge > 0) {
+      const patientInfoStr = [patientName, patientGender, patientAge > 0 ? `${patientAge}岁` : ''].filter(Boolean).join(' ')
+      if (patientInfoStr) {
+        consultContent += `患者信息：${patientInfoStr}\n\n`
+      }
     }
+    
+    // 添加症状描述（如果有）
+    if (symptomDescription.value && symptomDescription.value.trim()) {
+      consultContent += `症状描述：${symptomDescription.value.trim()}\n\n`
+    }
+    
+    // 添加图片/视频信息（如果有）
     if (symptomImages.value.length > 0) {
       const imageCount = symptomImages.value.filter((img: any) => img.type === 'image').length
       const videoCount = symptomImages.value.filter((img: any) => img.type === 'video').length
@@ -421,15 +669,21 @@ async function sendConsultInfoToDoctor() {
       }
     }
     
-    // 先发送文本消息（快速，不会超时）
-    if (consultContent.trim()) {
+    // 最终检查：确保内容不为空且有意义（至少包含症状描述或图片信息）
+    const finalContent = consultContent.trim()
+    const hasValidContent = (symptomDescription.value && symptomDescription.value.trim()) || symptomImages.value.length > 0
+    
+    // 只有当有有效内容时才发送文本消息
+    if (finalContent && hasValidContent) {
       try {
-        await sendMessage(doctorId.value, consultContent.trim(), 'text')
+        await sendMessage(doctorId.value, finalContent, 'text')
         console.log('✅ 文本咨询信息已发送')
       } catch (error: any) {
         console.error('❌ 发送文本咨询信息失败:', error)
         // 文本消息失败不影响后续处理
       }
+    } else {
+      console.log('ℹ️ 咨询内容为空或无效，跳过发送文本消息')
     }
     
     // 如果有图片，逐个发送（避免一次性发送大文件导致超时）
@@ -535,12 +789,21 @@ function handleReceiveMessage(message: any) {
   // 先不严格检查 toUserId，确保能收到消息
   if (message.fromUserId === doctorId.value || message.toUserId === patientId) {
     console.log('✅ 消息匹配成功，添加到聊天列表')
+    
+    // 检查消息是否已存在（避免重复添加）
+    const messageId = message.id || message.messageId || Date.now().toString()
+    const existingIndex = messages.value.findIndex(msg => msg.id === messageId)
+    if (existingIndex >= 0) {
+      console.log('⚠️ 消息已存在，跳过添加:', messageId)
+      return
+    }
+    
     const chatMessage: ChatMessage = {
-      id: message.id || Date.now().toString(),
+      id: messageId,
       content: message.content || '',
       type: message.type || 'text',
       isMe: false, // 患者接收的消息，不是自己发送的
-      timestamp: message.timestamp || Date.now(),
+      timestamp: message.timestamp || (message.createdAt ? new Date(message.createdAt).getTime() : Date.now()),
       avatar: ''
     }
     
@@ -550,11 +813,16 @@ function handleReceiveMessage(message: any) {
     }
     
     messages.value.push(chatMessage)
+    // 确保消息按时间排序（最新的在底部）
+    messages.value.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
+    
+    // 立即保存咨询记录（确保医生回复的消息也被保存）
+    nextTick(() => {
+      saveCurrentConsultation()
+    })
     
     // 滚动到底部
-    nextTick(() => {
-      scrollToBottom()
-    })
+    scrollToBottom()
   } else {
     console.warn('⚠️ 消息不匹配，已忽略:', {
       fromUserIdMatch: message.fromUserId === doctorId.value,
@@ -568,26 +836,25 @@ function handleReceiveMessage(message: any) {
  * 滚动到底部
  */
 function scrollToBottom() {
-  if (scrollViewRef.value) {
-    // uni-app scroll-view 滚动到底部
+  nextTick(() => {
+    // 使用一个很大的值确保滚动到底部
+    scrollTop.value = 999999
+    
+    // 延迟一下再设置，确保 DOM 已更新
+    setTimeout(() => {
+      scrollTop.value = 999999
+    }, 100)
+    
     // #ifdef H5
-    const scrollView = scrollViewRef.value.$el || scrollViewRef.value
-    if (scrollView) {
-      scrollView.scrollTop = scrollView.scrollHeight
+    // H5 环境下直接操作 DOM
+    if (scrollViewRef.value) {
+      const scrollView = scrollViewRef.value.$el || scrollViewRef.value
+      if (scrollView) {
+        scrollView.scrollTop = scrollView.scrollHeight
+      }
     }
     // #endif
-    
-    // #ifndef H5
-    uni.createSelectorQuery()
-      .select('.chat-content')
-      .boundingClientRect((rect: any) => {
-        if (rect) {
-          // 滚动到底部
-        }
-      })
-      .exec()
-    // #endif
-  }
+  })
 }
 
 const goBack = () => {
@@ -754,11 +1021,11 @@ async function sendImageMessage(imagePath: string) {
       timestamp: Date.now()
     }
     messages.value.push(chatMessage)
+    // 确保消息按时间排序（最新的在底部）
+    messages.value.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
     
     // 滚动到底部
-    nextTick(() => {
-      scrollToBottom()
-    })
+    scrollToBottom()
     
     // 通过 Socket.IO 发送图片消息给医生
     const patientId = getCurrentPatientId()
@@ -769,7 +1036,10 @@ async function sendImageMessage(imagePath: string) {
     })
     await sendMessage(doctorId.value, base64Image, 'image')
     
-    console.log('✅ 图片消息发送成功（患者 -> 医生）')
+    // 发送成功后立即保存咨询记录（确保所有聊天记录都被保存）
+    await saveCurrentConsultation()
+    
+    console.log('✅ 图片消息发送成功（患者 -> 医生），已保存到咨询记录')
   } catch (error: any) {
     console.error('发送图片消息失败:', error)
     uni.showToast({
@@ -797,7 +1067,7 @@ async function sendChatMessage() {
   }
 
   if (!socketConnected.value) {
-    uni.showToast({
+  uni.showToast({
       title: '未连接，请稍候',
       icon: 'none'
     })
@@ -816,30 +1086,41 @@ async function sendChatMessage() {
       timestamp: Date.now()
     }
     messages.value.push(chatMessage)
+    // 确保消息按时间排序（最新的在底部）
+    messages.value.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
     
     // 清空输入框
-    inputText.value = ''
+  inputText.value = ''
     
     // 滚动到底部
-    nextTick(() => {
-      scrollToBottom()
-    })
+    scrollToBottom()
     
-    // 通过 Socket.IO 发送消息给医生
+    // 通过 Socket.IO 发送消息给医生（标准点对点通信）
     const patientId = getCurrentPatientId()
+    if (!patientId) {
+      throw new Error('患者ID未设置')
+    }
+    if (!doctorId.value) {
+      throw new Error('医生ID未设置')
+    }
+    
     console.log('📤 患者端发送消息:', {
       fromUserId: patientId,
       toUserId: doctorId.value,
       content: content
     })
+    
     await sendMessage(doctorId.value, content, 'text')
+    
+    // 发送成功后立即保存咨询记录（确保所有聊天记录都被保存）
+    await saveCurrentConsultation()
     
     uni.showToast({
       title: '已发送',
       icon: 'success',
       duration: 1000
     })
-    console.log('✅ 消息发送成功（患者 -> 医生）')
+    console.log('✅ 消息发送成功（患者 -> 医生），已保存到咨询记录')
   } catch (error: any) {
     console.error('发送消息失败:', error)
     uni.showToast({
@@ -859,15 +1140,17 @@ const scrollTop = ref(0)
 
 <style lang="scss">
 .chat-page {
-  min-height: 100vh;
+  height: 100vh;
   background-color: #f6f7fb;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .header-blue {
   background: linear-gradient(135deg, #4A90E2, #5BA3F5);
   padding: 20rpx 30rpx 30rpx;
+  flex-shrink: 0;
   
   .header-content {
     display: flex;
@@ -920,9 +1203,8 @@ const scrollTop = ref(0)
   flex: 1;
   padding: 30rpx;
   box-sizing: border-box;
-  height: calc(100vh - 200rpx);
-  display: flex;
-  flex-direction: column;
+  height: 0;
+  min-height: 0;
 }
 
 .connection-status {
@@ -995,7 +1277,7 @@ const scrollTop = ref(0)
   box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.06);
   
   .doctor-wrapper & {
-    max-width: 70%;
+  max-width: 70%;
   }
   
   .patient-wrapper & {
@@ -1164,6 +1446,10 @@ const scrollTop = ref(0)
   background-color: #fff;
   border-top: 1rpx solid #e5e5ea;
   box-sizing: border-box;
+  flex-shrink: 0;
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
   
   .image-btn {
     width: 60rpx;
@@ -1274,3 +1560,166 @@ const scrollTop = ref(0)
   }
 }
 </style>
+
+  }
+  
+  .send-btn {
+    width: 120rpx;
+    height: 72rpx;
+    line-height: 72rpx;
+    border-radius: 36rpx;
+    background-color: #007aff;
+    color: #fff;
+    font-size: 28rpx;
+    padding: 0;
+    
+    &:disabled {
+      background-color: #cccccc;
+      opacity: 0.6;
+    }
+  }
+}
+
+.video-preview-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  
+  .video-preview-content {
+    width: 90%;
+    max-width: 750rpx;
+    background-color: #000;
+    border-radius: 12rpx;
+    overflow: hidden;
+    position: relative;
+    
+    .video-preview-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 20rpx 30rpx;
+      background-color: rgba(0, 0, 0, 0.7);
+      
+      .video-preview-title {
+        font-size: 32rpx;
+        color: #fff;
+        font-weight: bold;
+      }
+      
+      .video-close-btn {
+        width: 60rpx;
+        height: 60rpx;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 48rpx;
+        color: #fff;
+        cursor: pointer;
+        
+        &:active {
+          opacity: 0.7;
+        }
+      }
+    }
+    
+    .video-player {
+      width: 100%;
+      height: 500rpx;
+      background-color: #000;
+    }
+  }
+}
+
+
+    background-color: #f5f5f5;
+    border-radius: 36rpx;
+    padding: 0 24rpx;
+    font-size: 28rpx;
+    color: #333;
+    
+    .input-placeholder {
+      color: #999;
+    }
+  }
+  
+  .send-btn {
+    width: 120rpx;
+    height: 72rpx;
+    line-height: 72rpx;
+    border-radius: 36rpx;
+    background-color: #007aff;
+    color: #fff;
+    font-size: 28rpx;
+    padding: 0;
+    
+    &:disabled {
+      background-color: #cccccc;
+      opacity: 0.6;
+    }
+  }
+}
+
+.video-preview-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  
+  .video-preview-content {
+    width: 90%;
+    max-width: 750rpx;
+    background-color: #000;
+    border-radius: 12rpx;
+    overflow: hidden;
+    position: relative;
+    
+    .video-preview-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 20rpx 30rpx;
+      background-color: rgba(0, 0, 0, 0.7);
+      
+      .video-preview-title {
+        font-size: 32rpx;
+        color: #fff;
+        font-weight: bold;
+      }
+      
+      .video-close-btn {
+        width: 60rpx;
+        height: 60rpx;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 48rpx;
+        color: #fff;
+        cursor: pointer;
+        
+        &:active {
+          opacity: 0.7;
+        }
+      }
+    }
+    
+    .video-player {
+      width: 100%;
+      height: 500rpx;
+      background-color: #000;
+    }
+  }
+}
+

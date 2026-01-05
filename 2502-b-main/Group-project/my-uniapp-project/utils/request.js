@@ -4,7 +4,7 @@
  */
 import { API_BASE_URL } from './config.js'
 
-const BASE_URL = API_BASE_URL; // 后端API基础地址（从config.js导入）
+const BASE_URL = 'http://localhost:3000/api'; // 后端API基础地址
 
 /**
  * 统一请求方法
@@ -181,4 +181,7 @@ export function put(url, data = {}, needAuth = true) {
 export function del(url, data = {}, needAuth = true) {
   return request({ url, method: 'DELETE', data, needAuth });
 }
+
+// 默认导出request函数（兼容性）
+export default request;
 

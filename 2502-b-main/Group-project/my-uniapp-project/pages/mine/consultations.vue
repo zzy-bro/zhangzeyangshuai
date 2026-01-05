@@ -14,8 +14,8 @@
       >
         <view class="consultation-header">
           <view class="patient-info-row">
-            <text class="patient-name">{{ consultation.patientInfo?.name || '患者' }}</text>
-            <text class="patient-details">{{ consultation.patientInfo?.gender || '' }} | {{ consultation.patientInfo?.age || '' }}岁</text>
+            <text class="patient-name">{{ consultation.patientInfo?.name || '未知患者' }}</text>
+            <text class="patient-details">{{ consultation.patientInfo?.gender || '' }}{{ consultation.patientInfo?.gender && consultation.patientInfo?.age ? ' | ' : '' }}{{ consultation.patientInfo?.age || '' }}{{ consultation.patientInfo?.age ? '岁' : '' }}</text>
           </view>
           <text class="consultation-time">{{ formatTime(consultation.updatedAt || consultation.createdAt) }}</text>
         </view>
@@ -31,7 +31,7 @@
         
         <view class="consultation-footer">
           <view class="message-count">
-            <text class="count-text">{{ consultation.messages?.length || 0 }} 条消息</text>
+            <text class="count-text">{{ consultation.messageCount || consultation.messages?.length || 0 }} 条消息</text>
           </view>
           <view class="image-count" v-if="consultation.symptomImages && consultation.symptomImages.length > 0">
             <text class="image-icon">📷</text>
@@ -55,7 +55,9 @@
 
 <script>
 import ThemeToggle from '@/components/ThemeToggle.vue'
-import { getAllConsultations, formatTime } from '@/utils/consultationStorage.js'
+import { getAllConsultations, formatTime, saveConsultation } from '@/utils/consultationStorage.js'
+import { getUserInfo } from '@/utils/auth.js'
+import request from '@/utils/request.js'
 
 export default {
   components: {
@@ -63,7 +65,28 @@ export default {
   },
   data() {
     return {
-      consultations: []
+      consultations: [],
+      loading: false,
+      currentUserInfo: null,
+      currentUserProfile: null
+    }
+  },
+  computed: {
+    // 获取当前用户显示名称
+    currentUserDisplayName() {
+      if (this.currentUserInfo) {
+        return this.currentUserInfo.username || this.currentUserInfo.phone || this.currentUserInfo.name || '前台账号信息'
+      }
+      return '前台账号信息'
+    },
+    // 获取当前用户性别和年龄
+    currentUserDetails() {
+      const gender = (this.currentUserProfile?.gender || this.currentUserInfo?.gender || '').trim()
+      const age = (this.currentUserProfile?.age || this.currentUserInfo?.age || '').toString().trim()
+      if (gender || age) {
+        return `${gender}${gender && age ? ' | ' : ''}${age}${age ? '岁' : ''}`
+      }
+      return ''
     }
   },
   onShow() {
@@ -75,14 +98,131 @@ export default {
     this.loadConsultations()
   },
   methods: {
-    // 加载咨询记录
-    loadConsultations() {
+    // 加载用户数据
+    loadUserData() {
       try {
-        this.consultations = getAllConsultations()
-        console.log('✅ 加载咨询记录:', this.consultations.length)
+        this.currentUserInfo = getUserInfo()
+        
+        // 获取用户资料（包含性别等信息）
+        const app = getApp && getApp()
+        if (app && app.globalData && app.globalData.userProfile) {
+          this.currentUserProfile = app.globalData.userProfile
+        } else {
+          // 尝试从本地存储读取
+          const userProfile = uni.getStorageSync('userProfile')
+          if (userProfile) {
+            this.currentUserProfile = typeof userProfile === 'string' ? JSON.parse(userProfile) : userProfile
+          }
+        }
+      } catch (e) {
+        console.warn('加载用户数据失败:', e)
+      }
+    },
+    
+    // 加载咨询记录（从后端同步最新数据）
+    async loadConsultations() {
+      this.loading = true
+      try {
+        // 获取当前用户信息（从多个来源尝试）
+        const app = getApp && getApp()
+        let userInfo = getUserInfo() || (app && app.globalData && app.globalData.userInfo) || uni.getStorageSync('userInfo') || {}
+        if (typeof userInfo === 'string') {
+          try {
+            userInfo = JSON.parse(userInfo)
+          } catch (e) {
+            userInfo = {}
+          }
+        }
+        const patientId = userInfo?.id || userInfo?._id || userInfo?.userId || userInfo?.username
+        
+        // 1. 先从后端获取最新的咨询记录
+        
+        if (patientId) {
+          try {
+            console.log('🔄 从后端同步咨询记录，患者ID:', patientId)
+            const response = await request({
+              url: `/chat/patient-consultations?patientId=${patientId}`,
+              method: 'GET'
+            })
+            
+            if (response.success && response.data && response.data.length > 0) {
+              console.log('✅ 从后端获取到', response.data.length, '条咨询记录')
+              
+              // 将后端数据同步到本地存储
+              response.data.forEach(consultation => {
+                // 转换后端数据格式为本地存储格式
+                const localConsultation = {
+                  id: consultation._id || consultation.id,
+                  patientId: consultation.patientId,
+                  doctorId: consultation.doctorId,
+                  patientInfo: consultation.patientInfo,
+                  symptomDescription: consultation.symptomDescription,
+                  symptomImages: consultation.symptomImages || [],
+                  messageCount: consultation.messageCount || 0,
+                  lastMessage: consultation.lastMessage,
+                  lastMessageTime: consultation.lastMessageTime ? new Date(consultation.lastMessageTime).getTime() : Date.now(),
+                  createdAt: consultation.createdAt ? new Date(consultation.createdAt).getTime() : Date.now(),
+                  updatedAt: consultation.updatedAt ? new Date(consultation.updatedAt).getTime() : Date.now(),
+                  messages: [] // 消息列表在查看详情时再加载
+                }
+                
+                // 保存到本地存储（会自动合并，使用当前用户ID）
+                saveConsultation(localConsultation, patientId)
+              })
+              
+              console.log('✅ 后端数据已同步到本地存储')
+            } else {
+              console.log('ℹ️ 后端没有咨询记录')
+            }
+          } catch (apiError) {
+            console.error('❌ 从后端同步咨询记录失败:', apiError)
+            // 即使后端同步失败，也继续使用本地数据
+          }
+        } else {
+          console.warn('⚠️ 无法获取患者ID，跳过后端同步')
+        }
+        
+        // 2. 从本地存储读取当前用户的咨询记录（包括刚同步的）
+        // 使用当前登录用户的ID，确保只读取当前用户的记录
+        const allConsultations = getAllConsultations(patientId)
+        
+        // 按患者姓名分组：同一个患者姓名使用同一个咨询页面
+        const patientNameMap = new Map()
+        
+        allConsultations.forEach(consultation => {
+          const patientInfo = consultation.patientInfo || {}
+          const patientName = patientInfo.name || '未知患者'
+          
+          // 使用患者姓名作为key（同一患者姓名使用同一个咨询页面）
+          if (!patientNameMap.has(patientName)) {
+            // 如果还没有这个患者的记录，直接添加
+            patientNameMap.set(patientName, consultation)
+          } else {
+            // 如果已存在，比较更新时间，保留最新的
+            const existing = patientNameMap.get(patientName)
+            const existingTime = existing.updatedAt || existing.createdAt || existing.lastMessageTime || 0
+            const newTime = consultation.updatedAt || consultation.createdAt || consultation.lastMessageTime || 0
+            
+            if (newTime > existingTime) {
+              patientNameMap.set(patientName, consultation)
+            }
+          }
+        })
+        
+        // 转换为数组并按更新时间排序（最新的在前面）
+        this.consultations = Array.from(patientNameMap.values())
+          .sort((a, b) => {
+            const timeA = a.updatedAt || a.createdAt || a.lastMessageTime || 0
+            const timeB = b.updatedAt || b.createdAt || b.lastMessageTime || 0
+            return timeB - timeA // 最新的在前面
+          })
+        
+        console.log('✅ 加载咨询记录:', this.consultations.length, '（去重后）')
       } catch (error) {
         console.error('❌ 加载咨询记录失败:', error)
         this.consultations = []
+      } finally {
+        this.loading = false
       }
     },
     
@@ -106,6 +246,8 @@ export default {
         patient: consultation.patientInfo,
         files: consultation.symptomImages || [],
         consultationId: consultation.id,
+        doctorId: consultation.doctorId,
+        patientId: consultation.patientId || consultation.patientInfo?.id,
         messages: consultation.messages || []
       }
       

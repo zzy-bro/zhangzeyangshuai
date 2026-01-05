@@ -16,11 +16,20 @@ let isConnected = false
  * @param userId - 用户ID（医生ID）
  * @param userInfo - 用户信息
  */
-export function connectSocket(userId: string, userInfo: { name: string; avatar?: string }) {
+export function connectSocket(userId: string, userInfo: { name: string; avatar?: string; email?: string; role?: string; gender?: string; age?: number; userId?: string }) {
   return new Promise<Socket>((resolve, reject) => {
-    if (socketInstance && isConnected) {
+    // 如果已经连接且是同一个用户，直接返回
+    if (socketInstance && isConnected && socketInstance.connected) {
+      console.log('✅ Socket已连接，复用现有连接')
       resolve(socketInstance)
       return
+    }
+    
+    // 如果存在实例但未连接，先断开再重新连接
+    if (socketInstance && !isConnected) {
+      console.log('🔄 Socket实例存在但未连接，重新连接...')
+      socketInstance.disconnect()
+      socketInstance = null
     }
 
     try {
@@ -179,6 +188,9 @@ export function onMessage(callback: (message: any) => void) {
     return
   }
 
+  // 先移除旧的监听器，避免重复注册
+  socketInstance.off('message:receive')
+  
   socketInstance.on('message:receive', (message) => {
     console.log('📨 收到消息:', message)
     callback(message)
