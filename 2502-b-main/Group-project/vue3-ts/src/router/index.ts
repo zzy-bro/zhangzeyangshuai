@@ -12,6 +12,7 @@ import AIAssistantView from '../views/AIAssistantView.vue'
 import HumanBodyView from '../views/HumanBodyView.vue'
 import LoginView from '../views/LoginView.vue'
 import ChatView from '../views/ChatView.vue'
+import AnalyticsView from '../views/AnalyticsView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -77,13 +78,43 @@ const router = createRouter({
           name: 'chat',
           component: ChatView,
         },
+        {
+          path: 'analytics',
+          name: 'analytics',
+          component: AnalyticsView,
+        },
       ],
     },
   ],
 })
 
-// 路由守卫（已临时关闭认证拦截，所有路由均可直接访问）
-router.beforeEach((_to, _from, next) => {
+// 路由守卫：未登录不能进入需要认证的页面
+router.beforeEach((to, from, next) => {
+  const authStore = useAuthStore()
+
+  // 每次导航前，同步一次本地存储（确保从 UniApp 或其他页面同步的 token 生效）
+  if (authStore.syncFromLocalStorage) {
+    authStore.syncFromLocalStorage()
+  }
+
+  const isAuthenticated = authStore.isAuthenticated
+  const requiresAuth = to.matched.some((record) => record.meta.requiresAuth)
+
+  // 已登录用户访问登录页，则直接跳到首页
+  if (to.path === '/login' && isAuthenticated) {
+    next(from.path && from.path !== '/login' ? from.fullPath : '/')
+    return
+  }
+
+  // 需要登录但当前未登录，跳转到登录页并带上重定向地址
+  if (requiresAuth && !isAuthenticated) {
+    next({
+      path: '/login',
+      query: { redirect: to.fullPath },
+    })
+    return
+  }
+
   next()
 })
 

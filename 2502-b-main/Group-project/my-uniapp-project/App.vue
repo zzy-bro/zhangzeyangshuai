@@ -3,6 +3,7 @@
 	import { getToken, getRefreshToken, getUserInfo } from '@/utils/auth.js'
 	// #endif
 	import { initTheme } from '@/utils/theme.js';
+	import { trackPageView } from '@/utils/tracker.js';
 	
 	export default {
 		globalData: {
@@ -13,6 +14,9 @@
 		onLaunch: function() {
 			console.warn('当前组件仅支持 uni_modules 目录结构 ，请升级 HBuilderX 到 3.1.0 版本以上！')
 			console.log('App Launch')
+			
+			// 应用启动埋点
+			trackPageView('app_launch')
 			
 			// #ifdef H5
 			// 初始化跨端口通信监听器（用于单点登录）
@@ -110,39 +114,65 @@
 		},
 		onShow: function() {
 			console.log('App Show')
+			// 应用显示埋点
+			trackPageView('app_show')
 			// 每次显示时也重新加载，确保数据同步
 			this.loadUserData();
 		},
 		onHide: function() {
 			console.log('App Hide')
+			// 应用隐藏埋点
+			trackPageView('app_hide')
 			// 应用隐藏时保存数据
 			this.saveUserData();
 		},
 		methods: {
 			loadUserData() {
 				try {
-					// 从本地存储加载用户资料
-					const userProfile = uni.getStorageSync('userProfile');
-					if (userProfile) {
-						this.globalData.userProfile = userProfile;
-						console.log('✅ 用户资料已加载:', userProfile);
+					// 从本地存储加载当前登录用户信息
+					const userInfo = uni.getStorageSync('userInfo')
+					if (userInfo) {
+						this.globalData.userInfo = userInfo
+					}
+
+					// 计算当前用户ID（用于区分不同用户的资料）
+					const currentUserIdFromStorage = uni.getStorageSync('currentUserId')
+					const calcUserId =
+						(userInfo && (userInfo.id || userInfo._id || userInfo.userId || userInfo.username)) ||
+						currentUserIdFromStorage ||
+						null
+
+					// 读取所有用户资料映射
+					const allProfiles = uni.getStorageSync('userProfilesById') || {}
+
+					let userProfile = null
+					if (calcUserId && allProfiles[calcUserId]) {
+						userProfile = allProfiles[calcUserId]
+						this.globalData.userProfile = userProfile
+						uni.setStorageSync('currentUserId', calcUserId)
+						console.log('✅ 按用户ID加载资料:', calcUserId, userProfile)
 					} else {
-						// 如果没有存储数据，初始化默认值
+						// 兼容旧数据：如果还没有按用户区分的资料，就使用单一的 userProfile
+						const legacyProfile = uni.getStorageSync('userProfile')
+						if (legacyProfile) {
+							userProfile = legacyProfile
+							this.globalData.userProfile = userProfile
+							console.log('✅ 使用旧版用户资料:', userProfile)
+						}
+					}
+
+					// 如果仍然没有资料，初始化默认模板
+					if (!userProfile) {
 						this.globalData.userProfile = {
 							avatarUrl: 'https://dummyimage.com/200x200/4a90e2/ffffff&text=Avatar',
-							nickname: '用户昵称',
+							nickname: (userInfo && userInfo.username) || '用户昵称',
 							gender: '保密',
 							phone: '',
 							authStatus: '未认证',
 							realname: '',
 							idCard: ''
-						};
-					}
-					
-					// 从本地存储加载用户信息
-					const userInfo = uni.getStorageSync('userInfo');
-					if (userInfo) {
-						this.globalData.userInfo = userInfo;
+						}
+						console.log('ℹ️ 未找到历史资料，已初始化默认userProfile')
 					}
 				} catch (e) {
 					console.error('❌ 加载用户数据失败:', e);

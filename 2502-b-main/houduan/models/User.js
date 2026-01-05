@@ -12,8 +12,9 @@ const userSchema = new mongoose.Schema({
   },
   email: {
     type: String,
-    required: true,
+    required: false,
     unique: true,
+    sparse: true, // 允许null值，但如果有值则必须唯一
     trim: true,
     lowercase: true,
     match: [/^\S+@\S+\.\S+$/, '请输入有效的邮箱地址']
@@ -27,7 +28,7 @@ const userSchema = new mongoose.Schema({
   role: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Role',
-    required: true
+    required: false
   },
   status: {
     type: String,
@@ -36,6 +37,36 @@ const userSchema = new mongoose.Schema({
   },
   lastLogin: {
     type: Date
+  },
+  // 账号设置 / 个人资料字段
+  avatarUrl: {
+    type: String
+  },
+  nickname: {
+    type: String,
+    trim: true
+  },
+  gender: {
+    type: String,
+    enum: ['男', '女', '保密'],
+    default: '保密'
+  },
+  phone: {
+    type: String,
+    trim: true
+  },
+  authStatus: {
+    type: String,
+    enum: ['未认证', '已认证'],
+    default: '未认证'
+  },
+  realname: {
+    type: String,
+    trim: true
+  },
+  idCard: {
+    type: String,
+    trim: true
   }
 }, {
   timestamps: true
@@ -72,5 +103,7 @@ userSchema.methods.toJSON = function() {
   return userObject;
 };
 
-module.exports = mongoose.model('User', userSchema);
-
+// 显式指定使用云 MongoDB 中的 `users` 集合来存储用户信息
+// 第三个参数为集合名，确保注册成功后的用户数据都写入到 `users`
+// 注意：之前使用 'users-ht'，但实际用户数据在 'users' 集合中
+module.exports = mongoose.model('User', userSchema, 'users');

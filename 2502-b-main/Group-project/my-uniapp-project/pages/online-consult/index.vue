@@ -49,7 +49,13 @@
           class="upload-item"
           @click="previewFile(index)"
         >
-          <image :src="item.thumb || item.path" mode="aspectFill" class="upload-image" />
+          <image 
+            :src="item.thumb || item.path" 
+            mode="aspectFill" 
+            class="upload-image"
+            @error="(e) => handleImageError(e, index)"
+            @load="() => console.log(`✅ 图片 ${index + 1} 加载成功`)"
+          />
           <view v-if="item.type === 'video'" class="video-badge">视频</view>
           <view v-if="item.type === 'video'" class="play-icon">▶</view>
           <view class="delete-icon" @click.stop="removeFile(index)">
@@ -135,65 +141,131 @@ const chooseFile = () => {
   
   input.onchange = (e: any) => {
     const selectedFiles = Array.from(e.target.files || []) as File[]
-    let processedCount = 0
+    console.log('📸 选择的文件数量:', selectedFiles.length, '剩余可上传:', remain)
     
-    selectedFiles.forEach((file: File) => {
-      if (processedCount >= remain) return
-      
-      const fileType = file.type.startsWith('video/') ? 'video' : 'image'
-      const fileURL = URL.createObjectURL(file)
-      
-      if (fileType === 'video') {
-        // 创建视频元素获取缩略图
-        const video = document.createElement('video')
-        video.preload = 'metadata'
-        video.src = fileURL
-        video.muted = true
-        
-        video.onloadedmetadata = () => {
-          video.currentTime = 0.1
+    if (selectedFiles.length === 0) {
+      console.log('⚠️ 未选择任何文件')
+      // 移除input元素
+      setTimeout(() => {
+        if (input.parentNode) {
+          document.body.removeChild(input)
         }
+      }, 100)
+      return
+    }
+    
+    let processedCount = 0
+    const maxToProcess = Math.min(selectedFiles.length, remain)
+    
+    // 处理每个文件
+    selectedFiles.forEach((file: File, index: number) => {
+      if (processedCount >= remain) {
+        console.log(`⏭️ 跳过文件 ${index + 1}，已达到上限`)
+        return
+      }
+      
+      try {
+        const fileType = file.type.startsWith('video/') ? 'video' : 'image'
+        const fileURL = URL.createObjectURL(file)
+        console.log(`📄 处理文件 ${index + 1}/${selectedFiles.length}:`, file.name, `类型: ${fileType}`)
         
-        video.onseeked = () => {
-          const canvas = document.createElement('canvas')
-          canvas.width = video.videoWidth || 320
-          canvas.height = video.videoHeight || 240
-          const ctx = canvas.getContext('2d')
-          if (ctx) {
-            ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
-            const thumbURL = canvas.toDataURL('image/jpeg')
+        if (fileType === 'video') {
+          // 创建视频元素获取缩略图
+          const video = document.createElement('video')
+          video.preload = 'metadata'
+          video.src = fileURL
+          video.muted = true
+          
+          video.onloadedmetadata = () => {
+            video.currentTime = 0.1
+          }
+          
+          video.onseeked = () => {
+            try {
+              const canvas = document.createElement('canvas')
+              canvas.width = video.videoWidth || 320
+              canvas.height = video.videoHeight || 240
+              const ctx = canvas.getContext('2d')
+              if (ctx) {
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+                const thumbURL = canvas.toDataURL('image/jpeg')
+                files.value.push({
+                  path: fileURL,
+                  thumb: thumbURL,
+                  type: 'video',
+                  file: file  // 保存原始File对象，用于后续预览
+                })
+                processedCount++
+                console.log(`✅ 视频 ${index + 1} 添加成功`)
+              }
+            } catch (err) {
+              console.error(`❌ 视频 ${index + 1} 处理失败:`, err)
+              // 如果处理失败，仍然添加视频，使用默认缩略图
+              files.value.push({
+                path: fileURL,
+                thumb: fileURL,
+                type: 'video',
+                file: file
+              })
+              processedCount++
+            }
+          }
+          
+          video.onerror = (err) => {
+            console.error(`❌ 视频 ${index + 1} 加载失败:`, err)
+            // 如果无法生成缩略图，使用默认占位图
             files.value.push({
               path: fileURL,
-              thumb: thumbURL,
+              thumb: fileURL,
               type: 'video',
-              file: file  // 保存原始File对象，用于后续预览
+              file: file  // 保存原始File对象
             })
             processedCount++
-            // 不立即revoke，保留blob URL用于预览
+            console.log(`✅ 视频 ${index + 1} 添加成功（使用默认缩略图）`)
           }
-        }
-        
-        video.onerror = () => {
-          // 如果无法生成缩略图，使用默认占位图
+        } else {
+          // 图片处理（同步）
           files.value.push({
             path: fileURL,
-            thumb: fileURL,
-            type: 'video',
+            type: 'image',
             file: file  // 保存原始File对象
           })
           processedCount++
+          console.log(`✅ 图片 ${index + 1} 添加成功，当前文件数: ${files.value.length}`)
         }
-      } else {
-        files.value.push({
-          path: fileURL,
-          type: 'image',
-          file: file  // 保存原始File对象
+      } catch (error: any) {
+        console.error(`❌ 处理文件 ${index + 1} 时出错:`, error)
+        uni.showToast({
+          title: `文件 ${index + 1} 处理失败`,
+          icon: 'none',
+          duration: 2000
         })
-        processedCount++
       }
     })
     
+    // 显示成功提示
+    if (processedCount > 0) {
+      uni.showToast({
+        title: `已选择 ${processedCount} 个文件`,
+        icon: 'success',
+        duration: 1500
+      })
+    }
+    
     // 延迟移除，确保事件处理完成
+    setTimeout(() => {
+      if (input.parentNode) {
+        document.body.removeChild(input)
+      }
+    }, 100)
+  }
+  
+  input.onerror = (err) => {
+    console.error('❌ 文件选择器错误:', err)
+    uni.showToast({
+      title: '文件选择失败',
+      icon: 'none'
+    })
     setTimeout(() => {
       if (input.parentNode) {
         document.body.removeChild(input)
@@ -209,52 +281,127 @@ const chooseFile = () => {
   // 优先使用 chooseMedia（支持视频+图片），兼容老端用 chooseImage / chooseVideo
   const chooseMedia = (uni as any).chooseMedia
   if (chooseMedia) {
+    console.log('📸 使用 chooseMedia API，剩余可上传:', remain)
     chooseMedia({
       count: remain,
       mediaType: ['image', 'video'],
       sourceType: ['album', 'camera'],
       maxDuration: 60, // 视频最长 60s
       success: (res: any) => {
+        console.log('✅ chooseMedia 成功，返回文件数:', res.tempFiles?.length || 0)
         const items = res.tempFiles || []
-        items.forEach((item: any) => {
-          if (files.value.length >= 9) return
-          if (item.fileType === 'video') {
-            files.value.push({
-              path: item.tempFilePath,
-              thumb: item.thumbTempFilePath || item.tempFilePath,
-              type: 'video'
-            })
-          } else {
-            files.value.push({
-              path: item.tempFilePath,
-              type: 'image'
-            })
+        let addedCount = 0
+        
+        items.forEach((item: any, index: number) => {
+          if (files.value.length >= 9) {
+            console.log(`⏭️ 跳过文件 ${index + 1}，已达到上限`)
+            return
+          }
+          
+          try {
+            if (item.fileType === 'video') {
+              files.value.push({
+                path: item.tempFilePath,
+                thumb: item.thumbTempFilePath || item.tempFilePath,
+                type: 'video'
+              })
+              addedCount++
+              console.log(`✅ 视频 ${index + 1} 添加成功`)
+            } else {
+              files.value.push({
+                path: item.tempFilePath,
+                type: 'image'
+              })
+              addedCount++
+              console.log(`✅ 图片 ${index + 1} 添加成功，当前文件数: ${files.value.length}`)
+            }
+          } catch (error: any) {
+            console.error(`❌ 处理文件 ${index + 1} 时出错:`, error)
           }
         })
+        
+        if (addedCount > 0) {
+          uni.showToast({
+            title: `已选择 ${addedCount} 个文件`,
+            icon: 'success',
+            duration: 1500
+          })
+        }
+      },
+      fail: (err: any) => {
+        console.error('❌ chooseMedia 失败:', err)
+        // 用户取消选择时不显示错误
+        if (err.errMsg && !err.errMsg.includes('cancel')) {
+          uni.showToast({
+            title: '选择文件失败',
+            icon: 'none'
+          })
+        }
       }
     })
     return
   }
 
   // Fallback：仅支持图片（旧版端）
+  console.log('📸 使用 chooseImage API，剩余可上传:', remain)
   uni.chooseImage({
     count: remain,
     sizeType: ['original', 'compressed'],
     sourceType: ['album', 'camera'],
     success: (res) => {
+      console.log('✅ chooseImage 成功，返回图片数:', res.tempFilePaths?.length || 0)
       const paths = res.tempFilePaths || []
-      paths.forEach((p) => {
+      let addedCount = 0
+      
+      paths.forEach((p: string, index: number) => {
         if (files.value.length < 9) {
           files.value.push({ path: p, type: 'image' })
+          addedCount++
+          console.log(`✅ 图片 ${index + 1} 添加成功，当前文件数: ${files.value.length}`)
+        } else {
+          console.log(`⏭️ 跳过图片 ${index + 1}，已达到上限`)
         }
       })
+      
+      if (addedCount > 0) {
+        uni.showToast({
+          title: `已选择 ${addedCount} 张图片`,
+          icon: 'success',
+          duration: 1500
+        })
+      }
+    },
+    fail: (err: any) => {
+      console.error('❌ chooseImage 失败:', err)
+      // 用户取消选择时不显示错误
+      if (err.errMsg && !err.errMsg.includes('cancel')) {
+        uni.showToast({
+          title: '选择图片失败',
+          icon: 'none'
+        })
+      }
     }
   })
   // #endif
 }
 
 const removeFile = (index: number) => {
+  console.log(`🗑️ 删除文件 ${index + 1}`)
   files.value.splice(index, 1)
+  console.log(`✅ 删除成功，当前文件数: ${files.value.length}`)
+}
+
+/**
+ * 处理图片加载错误
+ */
+const handleImageError = (e: any, index: number) => {
+  console.error(`❌ 图片 ${index + 1} 加载失败:`, e)
+  console.error('图片路径:', files.value[index]?.path)
+  uni.showToast({
+    title: `图片 ${index + 1} 加载失败`,
+    icon: 'none',
+    duration: 2000
+  })
 }
 
 const previewFile = (index: number) => {

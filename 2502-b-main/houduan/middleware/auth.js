@@ -1,8 +1,10 @@
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 
-// 导入User模型
-const User = mongoose.model('User');
+// 获取User模型（延迟获取，确保模型已注册）
+const getUser = () => {
+  return mongoose.model('User');
+};
 
 /**
  * 认证中间件 - 验证JWT token并设置req.user
@@ -37,7 +39,7 @@ const authenticate = async (req, res, next) => {
     );
     
     // 查找用户
-    const user = await User.findById(decoded.userId);
+    const user = await getUser().findById(decoded.userId);
     if (!user) {
       return res.status(401).json({
         success: false,
@@ -116,7 +118,7 @@ const optionalAuthenticate = async (req, res, next) => {
     );
     
     // 查找用户
-    const user = await User.findById(decoded.userId);
+    const user = await getUser().findById(decoded.userId);
     if (user && user.status === 'active') {
       req.user = {
         id: user._id,
