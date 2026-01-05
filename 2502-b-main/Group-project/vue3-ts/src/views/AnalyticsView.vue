@@ -2,7 +2,8 @@
 import { ref, onMounted, computed } from 'vue'
 import axios from 'axios'
 
-const API_BASE_URL = 'http://localhost:3000/api'
+// 使用环境变量配置的API地址，与其他模块保持一致
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api'
 
 // 页面名称映射表（英文标识符 -> 中文名称）
 const pageNameMap: Record<string, string> = {

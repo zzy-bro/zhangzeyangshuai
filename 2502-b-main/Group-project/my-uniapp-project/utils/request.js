@@ -2,8 +2,9 @@
  * uni-app 请求工具
  * 统一处理请求、token、错误处理
  */
+import { API_BASE_URL } from './config.js'
 
-const BASE_URL = 'http://localhost:3000/api'; // 后端API基础地址
+const BASE_URL = API_BASE_URL; // 后端API基础地址
 
 /**
  * 统一请求方法

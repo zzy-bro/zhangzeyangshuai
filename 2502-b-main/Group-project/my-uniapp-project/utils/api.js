@@ -3,10 +3,7 @@
  * 自动处理token和token刷新
  */
 import { getToken, refreshAccessToken, clearAuth } from './auth.js'
-
-// API基础URL - 与Vue3后台管理系统使用相同的地址
-// 如需修改，请同时修改 utils/auth.js 和 Vue3项目的 .env 文件
-const API_BASE_URL = 'http://localhost:3000/api'
+import { API_BASE_URL } from './config.js'
 
 /**
  * 统一的请求方法
