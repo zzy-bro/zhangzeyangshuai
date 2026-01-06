@@ -289,6 +289,7 @@ export default {
     },
     
     async goPay(item) {
+      let loadingShown = false;
       try {
         const amount = item.price;
         if (!amount) {
@@ -304,20 +305,30 @@ export default {
         console.log('📱 设备类型检测:', isMobile ? '移动端' : 'PC端');
 
         // 显示加载提示
+        loadingShown = true;
         uni.showLoading({
           title: '正在创建支付订单...',
           mask: true
         });
 
         // 传递设备类型信息给后端
+        // 强制使用浏览器支付模式（避免系统繁忙错误）
+        // 注意：即使设置了 forceBrowser: true，支付宝支付页面仍可能尝试打开APP
+        // 用户需要点击"继续浏览器付款"按钮在浏览器中完成支付
         const res = await post('/pay/alipay/createOrder', {
           amount,
           subject: `${item.doctorName}就诊费用`,
           appointmentId: item.id || '',
-          isMobile: isMobile // 传递设备类型
+          isMobile: false, // 强制使用PC端支付方式（纯浏览器支付）
+          forceBrowser: true // 强制使用浏览器支付，不尝试打开APP
+        }, {
+          showLoading: false // 禁用 api.js 内部的 loading，使用手动控制
         });
 
+        if (loadingShown) {
         uni.hideLoading();
+          loadingShown = false;
+        }
 
         if (!res || !res.payUrl) {
           uni.showToast({
@@ -528,7 +539,10 @@ export default {
         });
         // #endif
       } catch (error) {
+        if (loadingShown) {
         uni.hideLoading();
+          loadingShown = false;
+        }
         console.error('发起支付失败:', error);
         const errorMsg = error?.message || error?.data?.message || '发起支付失败';
         uni.showToast({

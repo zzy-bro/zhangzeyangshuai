@@ -390,7 +390,7 @@ const articles = ref<Article[]>([
     subtitle: '元宵吃汤圆,有什么禁忌吗?',
     readCount: '8908',
     date: '2020-03-03',
-    image: '/static/logo.png'
+    image: '/static/文章.png'
   },
   {
     id: 2,
@@ -398,7 +398,7 @@ const articles = ref<Article[]>([
     subtitle: '元宵吃汤圆,有什么禁忌吗?',
     readCount: '8908',
     date: '2020-03-03',
-    image: '/static/logo.png'
+    image: '/static/文章.png'
   },
   {
     id: 3,
@@ -406,7 +406,7 @@ const articles = ref<Article[]>([
     subtitle: '元宵吃汤圆,有什么禁忌吗?',
     readCount: '8908',
     date: '2020-03-03',
-    image: '/static/logo.png'
+    image: '/static/文章.png'
   },
   {
     id: 4,
@@ -414,7 +414,7 @@ const articles = ref<Article[]>([
     subtitle: '元宵吃汤圆,有什么禁忌吗?',
     readCount: '8908',
     date: '2020-03-03',
-    image: '/static/logo.png'
+    image: '/static/文章.png'
   }
 ])
 

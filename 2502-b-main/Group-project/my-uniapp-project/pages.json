@@ -24,6 +24,13 @@
       }
     },
     {
+      "path": "pages/buy-medicine/index",
+      "style": {
+        "navigationBarTitleText": "买药",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    {
       "path": "pages/yishuo/yishuo",
       "style": {
         "navigationBarTitleText": "医说",
@@ -318,6 +325,12 @@
         "text": "名医",
         "iconPath": "static/tabbar/名医.png",
         "selectedIconPath": "static/tabbar/名医-选中.png"
+      },
+      {
+        "pagePath": "pages/buy-medicine/index",
+        "text": "买药",
+        "iconPath": "static/tabbar/买药.png",
+        "selectedIconPath": "static/tabbar/买药-选中.png"
       },
       {
         "pagePath": "pages/yishuo/yishuo",
