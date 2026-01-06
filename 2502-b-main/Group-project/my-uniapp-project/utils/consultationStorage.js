@@ -94,18 +94,10 @@ export function saveConsultation(consultationData, userId = null) {
           return true
         }
         
-        // 优先根据患者姓名匹配（同一患者姓名使用同一个咨询页面）
+        // 优先根据患者姓名匹配（同一账号下的同姓名使用同一个key值，不考虑性别和年龄）
         if (newInfo.name && rInfo.name === newInfo.name) {
-          // 如果姓名相同，进一步检查性别和年龄（如果都提供了）
-          if (newInfo.gender && newInfo.age && rInfo.gender && rInfo.age) {
-            // 如果性别和年龄都相同，则认为是同一患者
-            if (newInfo.gender === rInfo.gender && newInfo.age === rInfo.age) {
-              return true
-            }
-          } else {
-            // 如果只提供了姓名，也认为是同一患者（按姓名区分）
-            return true
-          }
+          // 只要姓名相同，就认为是同一患者（同一账号下的同姓名使用同一个咨询页面）
+          return true
         }
         
         return false

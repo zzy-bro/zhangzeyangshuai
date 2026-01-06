@@ -215,13 +215,16 @@ const submitConsult = async () => {
     
     // 4. 发送初始消息到医生（包含患者信息和症状描述）
     try {
+      // 获取前台账号ID（当前登录用户的ID）
+      const frontDeskUserId = userInfo?.id || userInfo?._id || userInfo?.userId || userInfo?.username || userInfo?.phone || null
       await sendMessage(
         doctorId,
         JSON.stringify(patientCardData),
         'patient-card',
         {
           patientCardData: patientCardData
-        }
+        },
+        frontDeskUserId // 传递前台账号ID
       )
       console.log('✅ 初始消息已发送到医生')
     } catch (error) {
@@ -249,10 +252,55 @@ const submitConsult = async () => {
       hasVisited: hasVisited.value
     }
     
-    // 保存咨询记录（会根据患者姓名自动合并或创建新记录）
+    // 保存咨询记录到本地存储（会根据患者姓名自动合并或创建新记录）
     // 使用userId作为存储key，但使用patientId（基于患者姓名）作为患者标识
     const consultationId = saveConsultation(consultationData, userId)
-    console.log('✅ 咨询记录已保存:', consultationId, '患者:', selectedPatient.name)
+    console.log('✅ 咨询记录已保存到本地:', consultationId, '患者:', selectedPatient.name)
+    
+    // 同步咨询记录到后台（确保后台也有记录）
+    try {
+      // 获取前台账号ID（当前登录用户的ID）
+      const frontDeskUserId = userInfo?.id || userInfo?._id || userInfo?.userId || userInfo?.username || userInfo?.phone || null
+      
+      if (frontDeskUserId && doctorId) {
+        console.log('🔄 同步咨询记录到后台...', {
+          patientId,
+          doctorId,
+          createdBy: frontDeskUserId
+        })
+        
+        const syncResponse = await request({
+          url: '/chat/consultation',
+          method: 'POST',
+          data: {
+            patientId: patientId,
+            doctorId: doctorId,
+            patientInfo: consultationData.patientInfo,
+            symptomDescription: consultationData.symptomDescription,
+            symptomImages: consultationData.symptomImages,
+            createdBy: frontDeskUserId // 传递前台账号ID
+          }
+        })
+        
+        if (syncResponse.success && syncResponse.data) {
+          console.log('✅ 咨询记录已同步到后台:', syncResponse.data._id || syncResponse.data.id)
+          // 更新全局数据中的咨询记录ID
+          if (app.globalData && app.globalData.consultData) {
+            app.globalData.consultData.consultationId = syncResponse.data._id || syncResponse.data.id
+          }
+        } else {
+          console.warn('⚠️ 同步咨询记录到后台失败:', syncResponse.message || '未知错误')
+        }
+      } else {
+        console.warn('⚠️ 无法同步咨询记录到后台：缺少前台账号ID或医生ID', {
+          hasFrontDeskUserId: !!frontDeskUserId,
+          hasDoctorId: !!doctorId
+        })
+      }
+    } catch (syncError) {
+      console.error('❌ 同步咨询记录到后台失败:', syncError)
+      // 不同步失败不影响本地保存和后续流程
+    }
     
     // 6. 将数据存储到全局，供聊天页面使用
     if (app.globalData) {

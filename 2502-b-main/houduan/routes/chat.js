@@ -279,6 +279,161 @@ router.get('/patient-consultations', async (req, res) => {
 });
 
 /**
+ * 创建或更新咨询记录
+ * POST /api/chat/consultation
+ * Body: { patientId, doctorId, patientInfo, symptomDescription, symptomImages, createdBy }
+ */
+router.post('/consultation', async (req, res) => {
+  try {
+    const { patientId, doctorId, patientInfo, symptomDescription, symptomImages, createdBy } = req.body;
+    
+    if (!patientId || !doctorId) {
+      return res.status(400).json({
+        success: false,
+        message: '缺少患者ID或医生ID'
+      });
+    }
+    
+    // 查找或创建咨询记录
+    const consultation = await Consultation.findOrCreate(
+      patientId,
+      doctorId,
+      patientInfo || {},
+      createdBy // 传递前台账号ID
+    );
+    
+    // 更新咨询记录的其他信息
+    if (symptomDescription !== undefined) {
+      consultation.symptomDescription = symptomDescription;
+    }
+    
+    if (symptomImages && Array.isArray(symptomImages)) {
+      consultation.symptomImages = symptomImages;
+      consultation.imageCount = symptomImages.length;
+    }
+    
+    // 如果提供了createdBy但记录中没有，则更新
+    if (createdBy && !consultation.createdBy) {
+      consultation.createdBy = createdBy;
+    }
+    
+    await consultation.save();
+    
+    res.json({
+      success: true,
+      data: consultation,
+      message: '咨询记录已保存'
+    });
+  } catch (error) {
+    console.error('保存咨询记录失败:', error);
+    res.status(500).json({
+      success: false,
+      message: error.message || '保存咨询记录失败'
+    });
+  }
+});
+
+/**
+ * 获取前台账号的所有咨询列表（该前台账号替所有患者进行的问诊）
+ * 根据患者姓名进行区分：同一个前台账号下，同一个患者姓名只显示一条咨询记录
+ * GET /api/chat/user-consultations?userId=xxx
+ */
+router.get('/user-consultations', async (req, res) => {
+  try {
+    const { userId } = req.query;
+    
+    if (!userId) {
+      return res.status(400).json({
+        success: false,
+        message: '缺少前台账号ID'
+      });
+    }
+    
+    // 查询该前台账号创建的所有咨询记录（替所有患者进行的问诊），按最后消息时间排序
+    const consultations = await Consultation.find({
+      createdBy: userId,
+      status: { $ne: 'closed' }
+    })
+    .sort({ lastMessageTime: -1 })
+    .limit(100)
+    .lean();
+    
+    // 按患者姓名去重：同一个前台账号下，同一个患者姓名只保留一条记录（保留最新的）
+    const patientNameMap = new Map();
+    
+    consultations.forEach(consultation => {
+      const patientName = consultation.patientInfo?.name || '未知患者';
+      
+      // 如果还没有这个患者姓名的记录，直接添加
+      if (!patientNameMap.has(patientName)) {
+        patientNameMap.set(patientName, consultation);
+      } else {
+        // 如果已存在，比较最后消息时间，保留最新的
+        const existing = patientNameMap.get(patientName);
+        const existingTime = existing.lastMessageTime 
+          ? new Date(existing.lastMessageTime).getTime() 
+          : (existing.updatedAt ? new Date(existing.updatedAt).getTime() : 0);
+        const newTime = consultation.lastMessageTime 
+          ? new Date(consultation.lastMessageTime).getTime() 
+          : (consultation.updatedAt ? new Date(consultation.updatedAt).getTime() : 0);
+        
+        if (newTime > existingTime) {
+          patientNameMap.set(patientName, consultation);
+        }
+      }
+    });
+    
+    // 转换为数组并按最后消息时间排序（最新的在前面）
+    const uniqueConsultations = Array.from(patientNameMap.values())
+      .sort((a, b) => {
+        const timeA = a.lastMessageTime 
+          ? new Date(a.lastMessageTime).getTime() 
+          : (a.updatedAt ? new Date(a.updatedAt).getTime() : 0);
+        const timeB = b.lastMessageTime 
+          ? new Date(b.lastMessageTime).getTime() 
+          : (b.updatedAt ? new Date(b.updatedAt).getTime() : 0);
+        return timeB - timeA; // 最新的在前面
+      });
+    
+    // 为每个咨询记录获取实际的消息数量
+    const consultationsWithMessages = await Promise.all(
+      uniqueConsultations.map(async (consultation) => {
+        const conversationId = Message.generateConversationId(
+          consultation.patientId,
+          consultation.doctorId
+        );
+        
+        // 获取实际消息数量
+        const messageCount = await Message.countDocuments({
+          conversationId: conversationId
+        });
+        
+        return {
+          ...consultation,
+          messageCount: messageCount,
+          // 确保消息数组存在（即使为空）
+          messages: consultation.messageIds || []
+        };
+      })
+    );
+    
+    console.log(`✅ 查询前台账号 ${userId} 的咨询记录: 原始 ${consultations.length} 条，去重后 ${consultationsWithMessages.length} 条（按患者姓名区分）`);
+    
+    res.json({
+      success: true,
+      data: consultationsWithMessages,
+      count: consultationsWithMessages.length
+    });
+  } catch (error) {
+    console.error('获取前台账号咨询列表失败:', error);
+    res.status(500).json({
+      success: false,
+      message: error.message || '获取前台账号咨询列表失败'
+    });
+  }
+});
+
+/**
  * 获取在岗医生列表
  * GET /api/chat/on-duty-doctors
  */
