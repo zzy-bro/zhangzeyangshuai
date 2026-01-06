@@ -182,8 +182,9 @@ export function disconnectSocket() {
  * @param {string} content - 消息内容
  * @param {string} type - 消息类型
  * @param {object} extra - 额外数据
+ * @param {string} createdBy - 前台账号ID（创建者ID，用于保存咨询记录）
  */
-export function sendMessage(toUserId, content, type = 'text', extra = {}) {
+export function sendMessage(toUserId, content, type = 'text', extra = {}, createdBy = null) {
   return new Promise((resolve, reject) => {
     // 如果 Socket.IO 连接未启用，返回模拟成功
     if (!ENABLE_SOCKET_CONNECTION) {
@@ -281,7 +282,8 @@ export function sendMessage(toUserId, content, type = 'text', extra = {}) {
         content,
         type,
         extra,
-        messageId // 添加消息ID用于追踪
+        messageId, // 添加消息ID用于追踪
+        createdBy // 传递前台账号ID（创建者ID）
       })
       console.log('📨 消息已发送，等待确认...')
     } catch (error) {

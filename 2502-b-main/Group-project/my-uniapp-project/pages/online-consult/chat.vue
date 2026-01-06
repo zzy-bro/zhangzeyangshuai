@@ -325,13 +325,59 @@ async function saveCurrentConsultation() {
       patientId: patientId // 确保患者ID被保存
     }
     
-    // 保存咨询记录，传递患者ID确保数据隔离
+    // 保存咨询记录到本地存储，传递患者ID确保数据隔离
     const savedId = saveConsultation(consultationData, patientId)
     // 更新当前咨询记录ID（如果之前没有，现在有了）
     if (!currentConsultationId || currentConsultationId !== savedId) {
       currentConsultationId = savedId
       console.log('📝 更新当前咨询记录ID:', savedId)
     }
+    
+    // 同步咨询记录到后台（确保后台也有记录）
+    try {
+      // 获取前台账号ID（当前登录用户的ID）
+      const frontDeskUserId = userInfo?.id || userInfo?._id || userInfo?.userId || userInfo?.username || userInfo?.phone || null
+      
+      if (frontDeskUserId && doctorId.value) {
+        console.log('🔄 同步咨询记录到后台...', {
+          patientId,
+          doctorId: doctorId.value,
+          createdBy: frontDeskUserId
+        })
+        
+        const syncResponse = await request({
+          url: '/chat/consultation',
+          method: 'POST',
+          data: {
+            patientId: patientId,
+            doctorId: doctorId.value,
+            patientInfo: consultationData.patientInfo,
+            symptomDescription: consultationData.symptomDescription,
+            symptomImages: consultationData.symptomImages,
+            createdBy: frontDeskUserId // 传递前台账号ID
+          }
+        })
+        
+        if (syncResponse.success && syncResponse.data) {
+          console.log('✅ 咨询记录已同步到后台:', syncResponse.data._id || syncResponse.data.id)
+          // 更新当前咨询记录ID为后台返回的ID
+          if (syncResponse.data._id || syncResponse.data.id) {
+            currentConsultationId = syncResponse.data._id || syncResponse.data.id
+          }
+        } else {
+          console.warn('⚠️ 同步咨询记录到后台失败:', syncResponse.message || '未知错误')
+        }
+      } else {
+        console.warn('⚠️ 无法同步咨询记录到后台：缺少前台账号ID或医生ID', {
+          hasFrontDeskUserId: !!frontDeskUserId,
+          hasDoctorId: !!doctorId.value
+        })
+      }
+    } catch (syncError: any) {
+      console.error('❌ 同步咨询记录到后台失败:', syncError)
+      // 不同步失败不影响本地保存
+    }
+    
     console.log('✅ 咨询记录已保存（包含最新消息）:', savedId, '患者ID:', patientId, '消息数:', allMessages.length)
   } catch (error) {
     console.error('❌ 保存咨询记录失败:', error)
@@ -676,7 +722,10 @@ async function sendConsultInfoToDoctor() {
     // 只有当有有效内容时才发送文本消息
     if (finalContent && hasValidContent) {
       try {
-        await sendMessage(doctorId.value, finalContent, 'text')
+        // 获取前台账号ID（当前登录用户的ID）
+        const userInfo = getUserInfo()
+        const createdBy = userInfo?.id || userInfo?._id || userInfo?.userId || userInfo?.username || userInfo?.phone || null
+        await sendMessage(doctorId.value, finalContent, 'text', {}, createdBy)
         console.log('✅ 文本咨询信息已发送')
       } catch (error: any) {
         console.error('❌ 发送文本咨询信息失败:', error)
@@ -698,12 +747,15 @@ async function sendConsultInfoToDoctor() {
           
           const base64 = await convertImageToBase64(imagePath)
           
+          // 获取前台账号ID（当前登录用户的ID）
+          const userInfo = getUserInfo()
+          const createdBy = userInfo?.id || userInfo?._id || userInfo?.userId || userInfo?.username || userInfo?.phone || null
           // 发送单个图片消息（使用30秒超时）
           await sendMessage(doctorId.value, base64, 'image', {
             index: i,
             total: symptomImages.value.length,
             originalType: img.type || 'image'
-          })
+          }, createdBy)
           
           console.log(`✅ 第 ${i + 1} 个文件发送成功`)
           
@@ -754,10 +806,13 @@ async function sendConsultInfoToDoctor() {
           images: imagesWithBase64
         }
         
+        // 获取前台账号ID（当前登录用户的ID）
+        const userInfo = getUserInfo()
+        const createdBy = userInfo?.id || userInfo?._id || userInfo?.userId || userInfo?.username || userInfo?.phone || null
         // 发送患者信息卡片
         await sendMessage(doctorId.value, JSON.stringify(patientCardData), 'patient-card', {
           patientCardData: patientCardData
-        })
+        }, createdBy)
         console.log('✅ 患者信息卡片已发送给医生')
       } catch (error: any) {
         console.error('❌ 发送患者信息卡片失败（可选功能）:', error)
@@ -1029,12 +1084,16 @@ async function sendImageMessage(imagePath: string) {
     
     // 通过 Socket.IO 发送图片消息给医生
     const patientId = getCurrentPatientId()
+    // 获取前台账号ID（当前登录用户的ID）
+    const userInfo = getUserInfo()
+    const createdBy = userInfo?.id || userInfo?._id || userInfo?.userId || userInfo?.username || userInfo?.phone || null
     console.log('📤 患者端发送图片消息:', {
       fromUserId: patientId,
       toUserId: doctorId.value,
+      createdBy: createdBy,
       imageSize: base64Image.length
     })
-    await sendMessage(doctorId.value, base64Image, 'image')
+    await sendMessage(doctorId.value, base64Image, 'image', {}, createdBy)
     
     // 发送成功后立即保存咨询记录（确保所有聊天记录都被保存）
     await saveCurrentConsultation()
@@ -1104,13 +1163,17 @@ async function sendChatMessage() {
       throw new Error('医生ID未设置')
     }
     
+    // 获取前台账号ID（当前登录用户的ID）
+    const userInfo = getUserInfo()
+    const createdBy = userInfo?.id || userInfo?._id || userInfo?.userId || userInfo?.username || userInfo?.phone || null
     console.log('📤 患者端发送消息:', {
       fromUserId: patientId,
       toUserId: doctorId.value,
+      createdBy: createdBy,
       content: content
     })
     
-    await sendMessage(doctorId.value, content, 'text')
+    await sendMessage(doctorId.value, content, 'text', {}, createdBy)
     
     // 发送成功后立即保存咨询记录（确保所有聊天记录都被保存）
     await saveCurrentConsultation()
