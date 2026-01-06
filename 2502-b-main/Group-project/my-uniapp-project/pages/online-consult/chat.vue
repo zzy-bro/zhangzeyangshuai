@@ -200,14 +200,23 @@ async function loadLatestMessagesFromServer(): Promise<ChatMessage[]> {
       console.log('✅ 从后端获取到', response.messages.length, '条最新消息')
       
       // 转换为本地消息格式
-      const serverMessages: ChatMessage[] = response.messages.map((msg: any) => ({
-        id: msg.messageId || msg._id || msg.id,
-        content: msg.content || '',
-        type: msg.type || 'text',
-        isMe: msg.fromUserId === patientId, // 如果fromUserId是患者ID，则是患者发送的
-        timestamp: msg.timestamp || (msg.createdAt ? new Date(msg.createdAt).getTime() : Date.now()),
-        avatar: ''
-      }))
+      const serverMessages: ChatMessage[] = response.messages.map((msg: any) => {
+        // 判断消息发送者：
+        // - 如果fromUserId是患者ID，则是患者发送的（isMe=true，显示在右侧）
+        // - 如果fromUserId是医生ID或以'doctor_'开头，则是医生发送的（isMe=false，显示在左侧）
+        const isFromDoctor = msg.fromUserId === doctorId.value || 
+                            (msg.fromUserId && msg.fromUserId.startsWith('doctor_'))
+        const isMe = !isFromDoctor && msg.fromUserId === patientId
+        
+        return {
+          id: msg.messageId || msg._id || msg.id,
+          content: msg.content || '',
+          type: msg.type || 'text',
+          isMe: isMe, // 患者发送的消息显示在右侧（isMe=true），医生发送的消息显示在左侧（isMe=false）
+          timestamp: msg.timestamp || (msg.createdAt ? new Date(msg.createdAt).getTime() : Date.now()),
+          avatar: ''
+        }
+      })
       
       return serverMessages
     } else {
