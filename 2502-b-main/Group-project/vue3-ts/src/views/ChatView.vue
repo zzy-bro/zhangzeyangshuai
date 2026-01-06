@@ -407,6 +407,9 @@ function handleReceiveMessage(message: any) {
       patient.unreadCount = 0
     }
     
+    // 接收消息后，消息已经通过Socket.IO实时接收，后端已保存，无需立即重新加载
+    // 如果需要同步，可以在需要时手动触发重新加载
+    
     scrollToBottom()
   } else {
     console.warn('⚠️ 消息不匹配当前医生或患者，已添加到未读计数')
@@ -524,7 +527,14 @@ async function sendChatMessage() {
       }
     }
     
-    console.log('✅ 消息发送成功（医生 -> 患者）')
+    // 发送成功后，从后端重新加载最新消息，确保数据同步
+    try {
+      await reloadMessagesFromServer()
+    } catch (reloadError) {
+      console.warn('⚠️ 重新加载消息失败（不影响发送）:', reloadError)
+    }
+    
+    console.log('✅ 消息发送成功（医生 -> 患者），已保存到后端')
   } catch (error: any) {
     console.error('发送消息失败:', error)
     // 移除刚才添加的消息
@@ -836,6 +846,75 @@ function updatePatientInList(patientId: string, patientInfo: Partial<Patient>) {
 }
 
 /**
+ * 从后端重新加载最新消息（用于同步数据）
+ */
+async function reloadMessagesFromServer() {
+  if (!selectedPatientId.value) {
+    return
+  }
+  
+  try {
+    const doctor = doctorInfo.value
+    const patient = patientList.value.find(p => p.id === selectedPatientId.value)
+    if (!patient) {
+      return
+    }
+    
+    const response = await fetch(`http://localhost:3000/api/chat/consultation?patientId=${patient.id}&doctorId=${doctor.id}`)
+    const result = await response.json()
+    
+    if (result.success && result.data) {
+      const historyMessages = result.data.messages || []
+      
+      // 转换为消息格式
+      const sortedMessages = historyMessages
+        .map((msg: any) => {
+          const isFromDoctor = msg.fromUserId === doctor.id || msg.fromUserId.startsWith('doctor_')
+          return {
+            id: msg.messageId || msg._id,
+            content: msg.content || '',
+            sender: isFromDoctor ? 'doctor' : 'user',
+            senderName: isFromDoctor ? doctor.name : patientInfo.value.name,
+            avatar: isFromDoctor ? doctor.avatar : patientInfo.value.avatar,
+            timestamp: msg.timestamp || (msg.createdAt ? new Date(msg.createdAt).getTime() : Date.now()),
+            type: msg.type || 'text',
+            imageUrl: msg.type === 'image' ? msg.content : undefined
+          }
+        })
+        .filter((msg: any) => {
+          return msg.content || msg.type === 'image' || msg.type === 'patient-card'
+        })
+        .sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
+      
+      // 合并到现有消息（去重）
+      const messageMap = new Map<string, Message>()
+      
+      // 先添加现有消息
+      messages.value.forEach(msg => {
+        const key = msg.id || `${msg.timestamp}_${msg.content}`
+        messageMap.set(key, msg)
+      })
+      
+      // 添加服务器消息（如果有相同的ID则更新，否则添加）
+      sortedMessages.forEach(msg => {
+        const key = msg.id || `${msg.timestamp}_${msg.content}`
+        const existing = messageMap.get(key)
+        if (!existing || (existing.timestamp < msg.timestamp)) {
+          messageMap.set(key, msg)
+        }
+      })
+      
+      // 更新消息列表（按时间排序）
+      messages.value = Array.from(messageMap.values()).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
+      
+      console.log('✅ 从后端重新加载消息:', messages.value.length, '条')
+    }
+  } catch (error) {
+    console.error('❌ 重新加载消息失败:', error)
+  }
+}
+
+/**
  * 选择患者
  */
 async function selectPatient(patient: Patient) {
@@ -883,13 +962,14 @@ async function selectPatient(patient: Patient) {
       // 加载历史消息，并按时间戳排序（最早的在前，最新的在后）
       const sortedMessages = historyMessages
         .map((msg: any) => {
-          const isFromPatient = !msg.fromUserId.startsWith('doctor_')
+          // 使用医生ID准确判断消息发送者（确保医生消息显示在右侧）
+          const isFromDoctor = msg.fromUserId === doctor.id || msg.fromUserId.startsWith('doctor_')
           return {
             id: msg.messageId || msg._id,
             content: msg.content || '',
-            sender: isFromPatient ? 'user' : 'doctor',
-            senderName: isFromPatient ? patientInfo.value.name : doctor.name,
-            avatar: isFromPatient ? patientInfo.value.avatar : doctor.avatar,
+            sender: isFromDoctor ? 'doctor' : 'user', // 医生消息 sender='doctor' 显示在右侧
+            senderName: isFromDoctor ? doctor.name : patientInfo.value.name,
+            avatar: isFromDoctor ? doctor.avatar : patientInfo.value.avatar,
             timestamp: msg.timestamp || (msg.createdAt ? new Date(msg.createdAt).getTime() : Date.now()),
             type: msg.type || 'text',
             imageUrl: msg.type === 'image' ? msg.content : undefined
@@ -1201,7 +1281,7 @@ async function toggleDuty(onDuty: boolean) {
             </div>
           </template>
           
-          <!-- 医生消息：消息在左，头像在右 -->
+          <!-- 医生消息：消息在左，头像在右（显示在右侧） -->
           <template v-else>
             <div class="message-card doctor-message">
               <!-- 文本内容 -->
@@ -1738,12 +1818,13 @@ async function toggleDuty(onDuty: boolean) {
 
 /* 医生消息（右侧） */
 .doctor-wrapper {
-  justify-content: flex-end;
-  flex-direction: row; /* 正常顺序：消息在左，头像在右 */
-  align-self: flex-end;
-  margin-left: auto;
-  width: fit-content;
-  max-width: 85%;
+  justify-content: flex-end !important;
+  flex-direction: row !important; /* 正常顺序：消息在左，头像在右 */
+  align-self: flex-end !important;
+  margin-left: auto !important;
+  margin-right: 0 !important;
+  width: fit-content !important;
+  max-width: 85% !important;
 }
 
 .doctor-avatar {
