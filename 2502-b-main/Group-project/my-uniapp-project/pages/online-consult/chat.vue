@@ -82,6 +82,14 @@
 
     <!-- 底部输入区域 -->
     <view class="input-area">
+      <view class="call-buttons">
+        <view class="call-btn" @click="startVideoCall" title="视频通话">
+          <text class="call-icon">📹</text>
+        </view>
+        <view class="call-btn" @click="startAudioCall" title="语音通话">
+          <text class="call-icon">📞</text>
+        </view>
+      </view>
       <view class="image-btn" @click="chooseImages">
         <text class="image-icon">📷</text>
       </view>
@@ -118,6 +126,49 @@
         </video>
       </view>
     </view>
+
+    <!-- 通话界面 -->
+    <view v-if="isInCall" class="call-modal">
+      <view class="call-content">
+        <!-- 远程视频 -->
+        <video
+          ref="remoteVideoRef"
+          class="remote-video"
+          autoplay
+          playsinline
+        ></video>
+        
+        <!-- 本地视频（小窗口） -->
+        <video
+          ref="localVideoRef"
+          class="local-video"
+          autoplay
+          playsinline
+          muted
+        ></video>
+        
+        <!-- 通话控制按钮 -->
+        <view class="call-controls">
+          <view class="call-control-btn" @click="toggleMute">
+            <text>{{ isMuted ? '🔇' : '🎤' }}</text>
+          </view>
+          <view v-if="callType === 'video'" class="call-control-btn" @click="toggleVideo">
+            <text>{{ isVideoEnabled ? '📹' : '📷' }}</text>
+          </view>
+          <view v-if="callType === 'video'" class="call-control-btn" @click="switchCamera">
+            <text>🔄</text>
+          </view>
+          <view class="call-control-btn end-call" @click="endCall">
+            <text>📴</text>
+          </view>
+        </view>
+        
+        <!-- 通话状态 -->
+        <view class="call-status">
+          <text>{{ callStatusText }}</text>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
@@ -129,11 +180,14 @@ import {
   sendMessage,
   onMessage,
   offMessage,
-  isSocketConnected as checkSocketConnected
+  isSocketConnected as checkSocketConnected,
+  onIncomingCall,
+  offIncomingCall
 } from '@/utils/socket.js'
 import { saveConsultation } from '@/utils/consultationStorage.js'
 import { getUserInfo } from '@/utils/auth.js'
 import request from '@/utils/request.js'
+import getCallManager from '@/utils/callManager.js'
 
 interface PatientInfo {
   name: string
@@ -171,6 +225,16 @@ const socketConnected = ref(false)
 let currentPatientId: string | null = null
 // 存储当前咨询记录ID
 let currentConsultationId: string | null = null
+
+// 通话相关状态
+const isInCall = ref(false)
+const callType = ref('video') // 'audio' | 'video'
+const isMuted = ref(false)
+const isVideoEnabled = ref(true)
+const callStatusText = ref('')
+const localVideoRef = ref<any>(null)
+const remoteVideoRef = ref<any>(null)
+let callManager: any = null
 
 function getCurrentPatientId(): string | null {
   return currentPatientId
@@ -461,6 +525,16 @@ onMounted(async () => {
 
   // 初始化 Socket.IO 服务
   await initSocketService()
+  
+  // 初始化通话管理器
+  // #ifdef H5
+  callManager = getCallManager()
+  
+  // 监听来电
+  onIncomingCall((data) => {
+    handleIncomingCall(data)
+  })
+  // #endif
 })
 
 // 监听消息变化，自动保存并滚动到底部
@@ -482,6 +556,11 @@ onUnmounted(() => {
   // 断开 Socket.IO 连接
   offMessage()
   disconnectSocket()
+  // 清理通话资源
+  if (callManager) {
+    callManager.cleanup()
+  }
+  offIncomingCall()
 })
 
 /**
@@ -924,6 +1003,214 @@ function scrollToBottom() {
 const goBack = () => {
   uni.navigateBack()
 }
+
+/**
+ * ==================== 通话相关方法 ====================
+ */
+
+// 发起视频通话
+const startVideoCall = async () => {
+  // #ifdef H5
+  if (!callManager) {
+    uni.showToast({
+      title: '通话功能未初始化',
+      icon: 'none'
+    })
+    return
+  }
+  
+  try {
+    callType.value = 'video'
+    isInCall.value = true
+    callStatusText.value = '正在连接...'
+    
+    await nextTick()
+    
+    // 获取视频元素（uni-app的video组件需要特殊处理）
+    let localVideo: any = null
+    let remoteVideo: any = null
+    
+    // #ifdef H5
+    // H5环境下，尝试获取原生video元素
+    if (localVideoRef.value) {
+      localVideo = localVideoRef.value.$el || localVideoRef.value
+      if (localVideo && localVideo.tagName !== 'VIDEO') {
+        localVideo = localVideo.querySelector('video') || localVideo
+      }
+    }
+    if (remoteVideoRef.value) {
+      remoteVideo = remoteVideoRef.value.$el || remoteVideoRef.value
+      if (remoteVideo && remoteVideo.tagName !== 'VIDEO') {
+        remoteVideo = remoteVideo.querySelector('video') || remoteVideo
+      }
+    }
+    // #endif
+    
+    await callManager.startCall(doctorId.value, 'video', localVideo, remoteVideo)
+    callStatusText.value = '通话中...'
+  } catch (error: any) {
+    console.error('发起视频通话失败:', error)
+    uni.showToast({
+      title: error.message || '发起通话失败',
+      icon: 'none'
+    })
+    isInCall.value = false
+  }
+  // #endif
+  
+  // #ifndef H5
+  uni.showToast({
+    title: '当前环境不支持视频通话',
+    icon: 'none'
+  })
+  // #endif
+}
+
+// 发起语音通话
+const startAudioCall = async () => {
+  // #ifdef H5
+  if (!callManager) {
+    uni.showToast({
+      title: '通话功能未初始化',
+      icon: 'none'
+    })
+    return
+  }
+  
+  try {
+    callType.value = 'audio'
+    isInCall.value = true
+    callStatusText.value = '正在连接...'
+    
+    await nextTick()
+    
+    // 获取视频元素
+    let localVideo: any = null
+    let remoteVideo: any = null
+    
+    // #ifdef H5
+    if (localVideoRef.value) {
+      localVideo = localVideoRef.value.$el || localVideoRef.value
+      if (localVideo && localVideo.tagName !== 'VIDEO') {
+        localVideo = localVideo.querySelector('video') || localVideo
+      }
+    }
+    if (remoteVideoRef.value) {
+      remoteVideo = remoteVideoRef.value.$el || remoteVideoRef.value
+      if (remoteVideo && remoteVideo.tagName !== 'VIDEO') {
+        remoteVideo = remoteVideo.querySelector('video') || remoteVideo
+      }
+    }
+    // #endif
+    
+    await callManager.startCall(doctorId.value, 'audio', localVideo, remoteVideo)
+    callStatusText.value = '通话中...'
+  } catch (error: any) {
+    console.error('发起语音通话失败:', error)
+    uni.showToast({
+      title: error.message || '发起通话失败',
+      icon: 'none'
+    })
+    isInCall.value = false
+  }
+  // #endif
+  
+  // #ifndef H5
+  uni.showToast({
+    title: '当前环境不支持语音通话',
+    icon: 'none'
+  })
+  // #endif
+}
+
+// 处理来电
+const handleIncomingCall = async (data: any) => {
+  const { callId, fromUserId, callType: incomingCallType } = data
+  
+  uni.showModal({
+    title: incomingCallType === 'video' ? '视频通话' : '语音通话',
+    content: `来自 ${fromUserId} 的${incomingCallType === 'video' ? '视频' : '语音'}通话`,
+    confirmText: '接听',
+    cancelText: '拒绝',
+    success: async (res) => {
+      // #ifdef H5
+      if (res.confirm) {
+        try {
+          callType.value = incomingCallType
+          isInCall.value = true
+          callStatusText.value = '通话中...'
+          
+          await nextTick()
+          
+          // 获取视频元素
+          let localVideo: any = null
+          let remoteVideo: any = null
+          
+          if (localVideoRef.value) {
+            localVideo = localVideoRef.value.$el || localVideoRef.value
+            if (localVideo && localVideo.tagName !== 'VIDEO') {
+              localVideo = localVideo.querySelector('video') || localVideo
+            }
+          }
+          if (remoteVideoRef.value) {
+            remoteVideo = remoteVideoRef.value.$el || remoteVideoRef.value
+            if (remoteVideo && remoteVideo.tagName !== 'VIDEO') {
+              remoteVideo = remoteVideo.querySelector('video') || remoteVideo
+            }
+          }
+          
+          await callManager.answerCall(callId, fromUserId, incomingCallType, localVideo, remoteVideo)
+        } catch (error: any) {
+          console.error('接听通话失败:', error)
+          uni.showToast({
+            title: '接听失败',
+            icon: 'none'
+          })
+          isInCall.value = false
+        }
+      } else {
+        if (callManager) {
+          callManager.rejectCall(callId)
+        }
+      }
+      // #endif
+    }
+  })
+}
+
+// 挂断通话
+const endCall = () => {
+  if (callManager) {
+    callManager.endCall()
+  }
+  isInCall.value = false
+  callStatusText.value = ''
+}
+
+// 切换静音
+const toggleMute = () => {
+  if (callManager) {
+    isMuted.value = !callManager.toggleMute()
+  }
+}
+
+// 切换视频
+const toggleVideo = () => {
+  if (callManager) {
+    isVideoEnabled.value = callManager.toggleVideo()
+  }
+}
+
+// 切换摄像头
+const switchCamera = () => {
+  if (callManager) {
+    callManager.switchCamera()
+  }
+}
+
+/**
+ * ==================== 通话相关方法结束 ====================
+ */
 
 /**
  * 预览聊天中的图片
@@ -1523,6 +1810,33 @@ const scrollTop = ref(0)
   bottom: 0;
   z-index: 10;
   
+  .call-buttons {
+    display: flex;
+    gap: 10rpx;
+    flex-shrink: 0;
+    
+    .call-btn {
+      width: 60rpx;
+      height: 60rpx;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: #f0f0f0;
+      border-radius: 30rpx;
+      cursor: pointer;
+      flex-shrink: 0;
+      
+      .call-icon {
+        font-size: 32rpx;
+      }
+      
+      &:active {
+        opacity: 0.7;
+        background-color: #e0e0e0;
+      }
+    }
+  }
+  
   .image-btn {
     width: 60rpx;
     height: 60rpx;
@@ -1709,6 +2023,96 @@ const scrollTop = ref(0)
   }
 }
 
+/* 通话界面样式 */
+.call-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #000;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.call-content {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.remote-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+
+.local-video {
+  position: absolute;
+  top: 40rpx;
+  right: 40rpx;
+  width: 240rpx;
+  height: 320rpx;
+  border-radius: 20rpx;
+  object-fit: cover;
+  border: 4rpx solid #fff;
+  background: #000;
+  z-index: 10;
+}
+
+.call-controls {
+  position: absolute;
+  bottom: 80rpx;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 40rpx;
+  align-items: center;
+  z-index: 10;
+}
+
+.call-control-btn {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 60rpx;
+  background: rgba(255, 255, 255, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 48rpx;
+  cursor: pointer;
+  backdrop-filter: blur(10rpx);
+  
+  &:active {
+    opacity: 0.7;
+    transform: scale(0.95);
+  }
+  
+  &.end-call {
+    background: #f56c6c;
+  }
+}
+
+.call-status {
+  position: absolute;
+  top: 80rpx;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff;
+  font-size: 32rpx;
+  z-index: 10;
+  background: rgba(0, 0, 0, 0.5);
+  padding: 20rpx 40rpx;
+  border-radius: 40rpx;
+  backdrop-filter: blur(10rpx);
+}
+
 
     background-color: #f5f5f5;
     border-radius: 36rpx;
@@ -1793,5 +2197,95 @@ const scrollTop = ref(0)
       background-color: #000;
     }
   }
+}
+
+/* 通话界面样式 */
+.call-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #000;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.call-content {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.remote-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+
+.local-video {
+  position: absolute;
+  top: 40rpx;
+  right: 40rpx;
+  width: 240rpx;
+  height: 320rpx;
+  border-radius: 20rpx;
+  object-fit: cover;
+  border: 4rpx solid #fff;
+  background: #000;
+  z-index: 10;
+}
+
+.call-controls {
+  position: absolute;
+  bottom: 80rpx;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 40rpx;
+  align-items: center;
+  z-index: 10;
+}
+
+.call-control-btn {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 60rpx;
+  background: rgba(255, 255, 255, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 48rpx;
+  cursor: pointer;
+  backdrop-filter: blur(10rpx);
+  
+  &:active {
+    opacity: 0.7;
+    transform: scale(0.95);
+  }
+  
+  &.end-call {
+    background: #f56c6c;
+  }
+}
+
+.call-status {
+  position: absolute;
+  top: 80rpx;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff;
+  font-size: 32rpx;
+  z-index: 10;
+  background: rgba(0, 0, 0, 0.5);
+  padding: 20rpx 40rpx;
+  border-radius: 40rpx;
+  backdrop-filter: blur(10rpx);
 }
 
