@@ -13,11 +13,25 @@
         @click="viewConsultation(consultation)"
       >
         <view class="consultation-header">
-          <view class="patient-info-row">
-            <text class="patient-name">{{ consultation.patientInfo?.name || '未知患者' }}</text>
-            <text class="patient-details">{{ consultation.patientInfo?.gender || '' }}{{ consultation.patientInfo?.gender && consultation.patientInfo?.age ? ' | ' : '' }}{{ consultation.patientInfo?.age || '' }}{{ consultation.patientInfo?.age ? '岁' : '' }}</text>
+          <!-- 左侧：前台账号信息 -->
+          <view class="user-info-section">
+            <view class="user-avatar">
+              <text class="avatar-text">{{ getAvatarText(currentUserDisplayName) }}</text>
+            </view>
+            <view class="user-info-text">
+              <text class="user-name">{{ currentUserDisplayName }}</text>
+              <text class="user-details" v-if="currentUserDetails">{{ currentUserDetails }}</text>
+            </view>
           </view>
-          <text class="consultation-time">{{ formatTime(consultation.updatedAt || consultation.createdAt) }}</text>
+          
+          <!-- 右侧：患者信息 -->
+          <view class="patient-info-section">
+            <view class="patient-info-text">
+              <text class="patient-name">{{ consultation.patientInfo?.name || '未知患者' }}</text>
+              <text class="patient-details">{{ consultation.patientInfo?.gender || '' }}{{ consultation.patientInfo?.gender && consultation.patientInfo?.age ? ' | ' : '' }}{{ consultation.patientInfo?.age || '' }}{{ consultation.patientInfo?.age ? '岁' : '' }}</text>
+            </view>
+            <text class="consultation-time">{{ formatTime(consultation.updatedAt || consultation.createdAt) }}</text>
+          </view>
         </view>
         
         <view class="consultation-content">
@@ -90,11 +104,13 @@ export default {
     }
   },
   onShow() {
-    // 页面显示时重新加载记录
+    // 页面显示时重新加载用户数据和记录
+    this.loadUserData()
     this.loadConsultations()
   },
   mounted() {
-    // 页面加载时加载记录
+    // 页面加载时加载用户数据和记录
+    this.loadUserData()
     this.loadConsultations()
   },
   methods: {
@@ -135,13 +151,15 @@ export default {
         }
         const patientId = userInfo?.id || userInfo?._id || userInfo?.userId || userInfo?.username
         
-        // 1. 先从后端获取最新的咨询记录
+        // 1. 先从后端获取最新的咨询记录（使用前台账号ID，获取所有替患者进行的问诊）
+        // 获取前台账号ID（当前登录用户的ID）
+        const frontDeskUserId = userInfo?.id || userInfo?._id || userInfo?.userId || userInfo?.username || userInfo?.phone || null
         
-        if (patientId) {
+        if (frontDeskUserId) {
           try {
-            console.log('🔄 从后端同步咨询记录，患者ID:', patientId)
+            console.log('🔄 从后端同步咨询记录，前台账号ID:', frontDeskUserId)
             const response = await request({
-              url: `/chat/patient-consultations?patientId=${patientId}`,
+              url: `/chat/user-consultations?userId=${frontDeskUserId}`,
               method: 'GET'
             })
             
@@ -231,24 +249,78 @@ export default {
       return formatTime(timestamp)
     },
     
+    // 获取头像文字（取名称的第一个字符）
+    getAvatarText(name) {
+      if (!name || name === '前台账号信息') {
+        return '前'
+      }
+      // 如果是中文，取第一个字符；如果是英文，取首字母
+      const firstChar = name.charAt(0)
+      if (/[\u4e00-\u9fa5]/.test(firstChar)) {
+        return firstChar
+      }
+      return firstChar.toUpperCase()
+    },
+    
+    // 判断两个患者是否相同（只根据姓名判断，同一账号下的同姓名使用同一个key值）
+    isSamePatient(patient1, patient2) {
+      if (!patient1 || !patient2) return false
+      const name1 = (patient1.name || '').trim()
+      const name2 = (patient2.name || '').trim()
+      
+      // 只要姓名相同，就认为是同一患者（同一账号下的同姓名使用同一个key值）
+      return name1 === name2 && name1 !== ''
+    },
+    
     // 查看咨询详情
     viewConsultation(consultation) {
-      // 将咨询数据存储到全局，然后跳转到聊天页面
       // @ts-ignore
       const app = getApp()
       if (!app.globalData) {
         app.globalData = {}
       }
       
-      // 恢复咨询数据
-      app.globalData.consultData = {
-        description: consultation.symptomDescription,
-        patient: consultation.patientInfo,
-        files: consultation.symptomImages || [],
-        consultationId: consultation.id,
-        doctorId: consultation.doctorId,
-        patientId: consultation.patientId || consultation.patientInfo?.id,
-        messages: consultation.messages || []
+      // 获取当前选中的患者信息
+      const currentPatient = consultation.patientInfo || {}
+      // 同一账号下的同姓名使用同一个key值（只根据姓名判断）
+      const currentPatientKey = currentPatient.name || ''
+      
+      // 检查是否有之前的咨询记录（从全局数据中获取）
+      const previousConsultData = app.globalData.consultData || {}
+      const previousPatient = previousConsultData.patient || {}
+      const previousPatientKey = previousPatient.name || ''
+      
+      // 判断是否是同一患者（只根据患者姓名判断）
+      const isSamePatient = currentPatientKey === previousPatientKey && currentPatientKey !== ''
+      
+      if (isSamePatient && consultation.id) {
+        // 患者相同，继续之前的咨询（恢复咨询进度）
+        console.log('✅ 患者相同，继续之前的咨询:', consultation.id, '患者:', currentPatient.name)
+        app.globalData.consultData = {
+          description: consultation.symptomDescription || previousConsultData.description || '',
+          patient: currentPatient,
+          files: consultation.symptomImages && consultation.symptomImages.length > 0 
+            ? consultation.symptomImages 
+            : (previousConsultData.files || []),
+          consultationId: consultation.id, // 使用当前咨询记录的ID
+          doctorId: consultation.doctorId || previousConsultData.doctorId,
+          patientId: consultation.patientId || currentPatient.id || previousConsultData.patientId,
+          messages: consultation.messages && consultation.messages.length > 0 
+            ? consultation.messages 
+            : (previousConsultData.messages || [])
+        }
+      } else {
+        // 患者不同或没有之前的咨询记录，新开咨询页面
+        console.log('🆕 患者不同或首次咨询，新开咨询页面，患者:', currentPatient.name)
+        app.globalData.consultData = {
+          description: consultation.symptomDescription || '',
+          patient: currentPatient,
+          files: consultation.symptomImages || [],
+          consultationId: consultation.id, // 如果有ID，说明是恢复已有记录；如果没有，会在聊天页面创建新记录
+          doctorId: consultation.doctorId,
+          patientId: consultation.patientId || currentPatient.id,
+          messages: consultation.messages || []
+        }
       }
       
       // 跳转到聊天页面
@@ -301,14 +373,71 @@ export default {
 .consultation-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   margin-bottom: 20rpx;
+  gap: 20rpx;
 }
 
-.patient-info-row {
+/* 左侧：前台账号信息 */
+.user-info-section {
   display: flex;
   align-items: center;
   gap: 16rpx;
+  flex: 0 0 auto;
+}
+
+.user-avatar {
+  width: 80rpx;
+  height: 80rpx;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #4CAF50 0%, #45a049 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.avatar-text {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.user-info-text {
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.user-name {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: var(--text-color);
+  transition: color 0.3s ease;
+}
+
+.user-details {
+  font-size: 24rpx;
+  color: var(--text-color-secondary);
+  transition: color 0.3s ease;
+}
+
+/* 右侧：患者信息 */
+.patient-info-section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8rpx;
+  flex: 1;
+  min-width: 0;
+}
+
+.patient-info-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8rpx;
+  width: 100%;
 }
 
 .patient-name {
@@ -316,18 +445,21 @@ export default {
   font-weight: 600;
   color: var(--text-color);
   transition: color 0.3s ease;
+  text-align: right;
 }
 
 .patient-details {
   font-size: 26rpx;
   color: var(--text-color-secondary);
   transition: color 0.3s ease;
+  text-align: right;
 }
 
 .consultation-time {
   font-size: 24rpx;
   color: var(--text-color-tertiary);
   transition: color 0.3s ease;
+  text-align: right;
 }
 
 .consultation-content {
