@@ -75,14 +75,30 @@ function initSocketIO(server) {
               const consultationChecks = [];
               
               for (const [doctorId, doctorData] of onDutyDoctors.entries()) {
-                // 只查找现有记录，不创建新的
-                const checkPromise = Consultation.findOne({
-                  patientId: userId,
-                  doctorId: doctorId,
-                  status: { $ne: 'closed' }
-                }).then(async (existingConsultation) => {
+                // 只查找现有记录，不创建新的（支持按姓名匹配，同姓名使用同一个咨询记录）
+                const checkPromise = (async () => {
+                  // 首先尝试根据patientId查找
+                  let existingConsultation = await Consultation.findOne({
+                    patientId: userId,
+                    doctorId: doctorId,
+                    status: { $ne: 'closed' }
+                  });
+                  
+                  // 如果根据patientId没找到，且提供了患者姓名，尝试根据姓名匹配
+                  if (!existingConsultation && updatedPatientInfo.name) {
+                    existingConsultation = await Consultation.findOne({
+                      'patientInfo.name': updatedPatientInfo.name,
+                      doctorId: doctorId,
+                      status: { $ne: 'closed' }
+                    });
+                    
+                    if (existingConsultation) {
+                      console.log(`🔍 根据姓名找到同名患者的咨询记录: ${updatedPatientInfo.name}，将合并到现有记录`);
+                    }
+                  }
+                  
                   if (existingConsultation) {
-                    console.log(`✅ 患者 ${userId} 已有咨询记录，医生: ${doctorId}`);
+                    console.log(`✅ 患者 ${userId} (${updatedPatientInfo.name || '未知'}) 已有咨询记录，医生: ${doctorId}`);
                     // 更新患者信息（如果提供了新信息）
                     if (updatedPatientInfo.name || updatedPatientInfo.gender || updatedPatientInfo.age) {
                       existingConsultation.patientInfo = {
@@ -104,12 +120,12 @@ function initSocketIO(server) {
                         patientInfo: updatedPatientInfo,
                         consultationId: existingConsultation._id.toString()
                       });
-                      console.log(`📢 通知医生 ${doctorId} 患者 ${userId} 上线（已有咨询记录）`);
+                      console.log(`📢 通知医生 ${doctorId} 患者 ${userId} (${updatedPatientInfo.name || '未知'}) 上线（已有咨询记录）`);
                     }
                   } else {
-                    console.log(`ℹ️ 患者 ${userId} 与医生 ${doctorId} 暂无咨询记录，不通知医生（避免创建新患者项）`);
+                    console.log(`ℹ️ 患者 ${userId} (${updatedPatientInfo.name || '未知'}) 与医生 ${doctorId} 暂无咨询记录，不通知医生（避免创建新患者项）`);
                   }
-                });
+                })();
                 
                 consultationChecks.push(checkPromise);
               }
@@ -204,7 +220,7 @@ function initSocketIO(server) {
     // 发送消息（标准点对点聊天）
     socket.on('message:send', async (data) => {
       try {
-        const { fromUserId, toUserId, content, type = 'text', extra } = data;
+        const { fromUserId, toUserId, content, type = 'text', extra, createdBy } = data;
 
         // 验证必要参数
         if (!fromUserId || !toUserId || !content) {
@@ -312,26 +328,35 @@ function initSocketIO(server) {
         // 如果有有效的患者ID和医生ID，更新咨询记录
         if (patientId && doctorId) {
           try {
-            // 查找或创建咨询记录
+            // 获取患者信息
+            const currentPatientInfo = patientInfoMap.get(patientId) || {};
+            const patientInfo = {
+              name: currentPatientInfo.name || '患者',
+              gender: currentPatientInfo.gender,
+              age: currentPatientInfo.age,
+              avatar: currentPatientInfo.avatar || '👤',
+              id: patientId
+            };
+            
+            // 查找或创建咨询记录（支持按姓名匹配，同姓名使用同一个咨询记录）
+            // createdBy是前台账号ID（当前登录用户的ID），用于查询该前台账号替所有患者进行的问诊
             const consultation = await Consultation.findOrCreate(
               patientId,
               doctorId,
-              {
-                name: patientInfoMap.get(patientId)?.name || '患者',
-                gender: patientInfoMap.get(patientId)?.gender,
-                age: patientInfoMap.get(patientId)?.age,
-                avatar: patientInfoMap.get(patientId)?.avatar || '👤',
-                id: patientId
-              }
+              patientInfo,
+              createdBy // 传递前台账号ID
             );
             
-            // 添加消息到咨询记录
+            // 添加消息到咨询记录（传入已找到的consultation对象，避免重复查找）
             await Consultation.addMessage(
               patientId,
               doctorId,
               message.id,
               content,
-              type
+              type,
+              consultation, // 传入已找到的consultation对象
+              patientInfo, // 传入患者信息（以防需要重新查找）
+              createdBy // 传递前台账号ID
             );
             
             // 如果消息包含患者信息卡片，更新症状描述、图片和患者信息

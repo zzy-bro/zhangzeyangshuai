@@ -769,15 +769,35 @@ function updatePatientInList(patientId: string, patientInfo: Partial<Patient>) {
   
   console.log('🔄 更新患者列表:', { patientId, patientInfo })
   
-  const existingIndex = patientList.value.findIndex(p => p.id === patientId)
+  // 首先尝试根据 patientId 匹配
+  let existingIndex = patientList.value.findIndex(p => p.id === patientId)
+  
+  // 如果根据 patientId 没找到，尝试根据姓名匹配（同姓名患者去重）
+  if (existingIndex < 0 && patientInfo.name) {
+    existingIndex = patientList.value.findIndex(p => p.name === patientInfo.name)
+    if (existingIndex >= 0) {
+      console.log('🔍 根据姓名找到同名患者，进行合并:', patientInfo.name)
+    }
+  }
   
   if (existingIndex >= 0) {
-    // 更新现有患者信息
+    // 更新现有患者信息（合并数据）
+    const existingPatient = patientList.value[existingIndex]
     patientList.value[existingIndex] = {
-      ...patientList.value[existingIndex],
-      ...patientInfo
+      ...existingPatient,
+      ...patientInfo,
+      // 保留最新的消息时间和未读计数
+      lastMessageTime: Math.max(
+        existingPatient.lastMessageTime || 0,
+        patientInfo.lastMessageTime || 0
+      ),
+      unreadCount: (existingPatient.unreadCount || 0) + (patientInfo.unreadCount || 0),
+      // 如果新数据有更晚的消息，更新最后一条消息
+      lastMessage: (patientInfo.lastMessageTime || 0) > (existingPatient.lastMessageTime || 0)
+        ? (patientInfo.lastMessage || existingPatient.lastMessage)
+        : (existingPatient.lastMessage || patientInfo.lastMessage)
     }
-    console.log('✅ 更新现有患者:', patientList.value[existingIndex])
+    console.log('✅ 更新现有患者（去重后）:', patientList.value[existingIndex])
   } else {
     // 添加新患者
     const newPatient: Patient = {
@@ -940,17 +960,41 @@ function formatLastMessageTime(timestamp?: number): string {
 }
 
 /**
- * 过滤患者列表
+ * 过滤患者列表（带去重逻辑）
  */
 const filteredPatientList = computed(() => {
-  if (!searchKeyword.value.trim()) {
-    return patientList.value
+  // 先去重：根据姓名去重，保留最新的记录
+  const uniquePatients = new Map<string, Patient>()
+  
+  patientList.value.forEach(patient => {
+    const name = patient.name || '患者'
+    const existing = uniquePatients.get(name)
+    
+    // 如果已存在同名患者，保留消息时间更晚的
+    if (existing) {
+      const existingTime = existing.lastMessageTime || 0
+      const currentTime = patient.lastMessageTime || 0
+      if (currentTime > existingTime) {
+        uniquePatients.set(name, patient)
+      }
+    } else {
+      uniquePatients.set(name, patient)
+    }
+  })
+  
+  // 转换为数组
+  let result = Array.from(uniquePatients.values())
+  
+  // 如果有搜索关键词，进行过滤
+  if (searchKeyword.value.trim()) {
+    const keyword = searchKeyword.value.toLowerCase()
+    result = result.filter(patient => 
+      patient.name.toLowerCase().includes(keyword) ||
+      patient.id.toLowerCase().includes(keyword)
+    )
   }
-  const keyword = searchKeyword.value.toLowerCase()
-  return patientList.value.filter(patient => 
-    patient.name.toLowerCase().includes(keyword) ||
-    patient.id.toLowerCase().includes(keyword)
-  )
+  
+  return result
 })
 
 /**
