@@ -144,6 +144,8 @@
 </template>
 
 <script>
+import { saveAppointment } from '@/utils/appointmentStorage.js';
+
 export default {
   data() {
     return {
@@ -323,16 +325,51 @@ export default {
         return;
       }
       
-      // 提交预约
-      uni.showToast({
-        title: '预约成功',
-        icon: 'success'
-      });
+      // 构建预约数据
+      const appointmentData = {
+        doctorName: this.doctorInfo.name || '王医生',
+        title: this.doctorInfo.level || '主任医师',
+        hospital: this.appointmentInfo.hospital || '北京协和医院',
+        dept: this.appointmentInfo.dept || '神经内科',
+        specialty: this.appointmentInfo.dept || '神经内科',
+        expertise: this.doctorInfo.goodAt || '专业领域',
+        avatar: this.doctorInfo.avatar || '/static/doctor/doctor1.png',
+        patientName: this.selectedPatient.name,
+        patientGender: this.selectedPatient.gender,
+        patientAge: this.selectedPatient.age,
+        patientPhone: this.phoneNumber,
+        date: this.appointmentInfo.date,
+        time: this.appointmentInfo.time,
+        type: this.appointmentInfo.type || '专家门诊',
+        price: this.appointmentInfo.fee || 318,
+        status: 'pendingVisit', // 默认状态为待就诊
+        hasInsurance: this.hasInsurance,
+        insuranceCardNumber: this.insuranceCardNumber || '',
+        verifyCode: this.verifyCode
+      };
       
-      // 延迟跳转
-      setTimeout(() => {
-        uni.navigateBack();
-      }, 1500);
+      try {
+        // 保存预约数据
+        const appointmentId = saveAppointment(appointmentData);
+        console.log('预约已保存，ID:', appointmentId);
+        
+        // 提交预约成功
+        uni.showToast({
+          title: '预约成功',
+          icon: 'success'
+        });
+        
+        // 延迟跳转
+        setTimeout(() => {
+          uni.navigateBack();
+        }, 1500);
+      } catch (error) {
+        console.error('保存预约失败:', error);
+        uni.showToast({
+          title: '预约失败，请重试',
+          icon: 'none'
+        });
+      }
     },
     onFloatClick() {
       uni.showToast({

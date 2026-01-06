@@ -13,9 +13,6 @@
           <view class="action-icon flex items-center justify-center" @click="goSettings">
             <uni-icons type="gear" size="26" color="#ffffff"></uni-icons>
           </view>
-          <view class="action-icon flex items-center justify-center">
-            <uni-icons type="headphones" size="26" color="#ffffff"></uni-icons>
-          </view>
         </view>
       </view>
 
@@ -35,7 +32,7 @@
       </view>
       <view class="status-grid grid grid-cols-4 gap-[6rpx]">
         <view class="status-item flex flex-col items-center relative py-[16rpx]" @click="goAppointments('pendingVisit')">
-          <view class="badge absolute top-[4rpx] left-[38rpx] min-w-[26rpx] h-[26rpx] px-[8rpx] rounded-full bg-[#e74c3c] text-white text-[18rpx] leading-[26rpx] text-center">1</view>
+          <view v-if="pendingVisitCount > 0" class="badge absolute top-[4rpx] left-[38rpx] min-w-[26rpx] h-[26rpx] px-[8rpx] rounded-full bg-[#e74c3c] text-white text-[18rpx] leading-[26rpx] text-center">{{ pendingVisitCount > 99 ? '99+' : pendingVisitCount }}</view>
           <uni-icons type="plusempty" size="30" :color="theme.primaryColor"></uni-icons>
           <view class="status-text text-[22rpx] mt-[6rpx]">待就诊</view>
         </view>
@@ -100,6 +97,7 @@
 <script>
 import ThemeToggle from '@/components/ThemeToggle.vue';
 import { getCurrentTheme } from '@/utils/theme.js';
+import { getPendingVisitCount } from '@/utils/appointmentStorage.js';
 
 export default {
   components: {
@@ -112,7 +110,8 @@ export default {
       nickname: '',
       username: '',
       phone: '158****1234',
-      theme: getCurrentTheme()
+      theme: getCurrentTheme(),
+      pendingVisitCount: 0
     };
   },
   computed: {
@@ -169,6 +168,9 @@ export default {
     this.nickname = profile.nickname || userInfo.username || this.nickname;
     this.phone = profile.phone || this.phone;
     
+    // 更新待就诊数量
+    this.updatePendingVisitCount();
+    
     // 监听主题变更
     uni.$on('themeChange', this.updateTheme);
     this.updateTheme();
@@ -218,6 +220,14 @@ export default {
         console.warn('主题更新失败:', e);
         // 即使出错也更新主题数据
         this.theme = getCurrentTheme();
+      }
+    },
+    updatePendingVisitCount() {
+      try {
+        this.pendingVisitCount = getPendingVisitCount();
+      } catch (error) {
+        console.error('获取待就诊数量失败:', error);
+        this.pendingVisitCount = 0;
       }
     }
   }

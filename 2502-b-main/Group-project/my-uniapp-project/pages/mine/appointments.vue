@@ -25,9 +25,14 @@
 
     <!-- 预约列表 -->
     <scroll-view class="appointment-list" scroll-y>
+      <!-- 空状态 -->
+      <view v-if="appointmentList.length === 0" class="empty-state">
+        <text class="empty-text">暂无预约记录</text>
+      </view>
+      <!-- 预约卡片 -->
       <view 
         v-for="(item, index) in appointmentList" 
-        :key="index"
+        :key="item.id || index"
         class="appointment-card"
       >
         <!-- 医生信息区域 -->
@@ -58,7 +63,7 @@
           <view class="patient-info">
             <text class="patient-text">就诊人:{{ item.patientName }} {{ item.date }} {{ item.time }}</text>
           </view>
-          <view class="price-info" @click="goPay(item)">
+          <view class="price-info" @click.stop="goPay(item)">
             <text class="price-text">¥{{ item.price }}</text>
           </view>
         </view>
@@ -74,6 +79,7 @@
 import ThemeToggle from '@/components/ThemeToggle.vue';
 import { getCurrentTheme } from '@/utils/theme.js';
 import { post } from '@/utils/api.js';
+import { getAppointmentsByStatus } from '@/utils/appointmentStorage.js';
 
 export default {
   components: {
@@ -90,47 +96,7 @@ export default {
         { key: 'rated', label: '已评价' },
         { key: 'history', label: '历史' }
       ],
-      appointmentList: [
-        {
-          avatar: 'https://dummyimage.com/120x120/4a90e2/ffffff&text=医生',
-          doctorName: '王医生',
-          title: '主任医师',
-          hospital: '北京大学第一医院',
-          specialty: '心血管内科',
-          expertise: '心血管疾病,心脏病,冠心病,心胸血...',
-          status: 'pendingVisit',
-          patientName: '王先生',
-          date: '2020-05-05',
-          time: '下午',
-          price: 50
-        },
-        {
-          avatar: 'https://dummyimage.com/120x120/4a90e2/ffffff&text=医生',
-          doctorName: '王医生',
-          title: '主任医师',
-          hospital: '北京大学第一医院',
-          specialty: '心血管内科',
-          expertise: '心血管疾病,心脏病,冠心病,心胸血...',
-          status: 'pendingVisit',
-          patientName: '王先生',
-          date: '2020-05-05',
-          time: '下午',
-          price: 50
-        },
-        {
-          avatar: 'https://dummyimage.com/120x120/4a90e2/ffffff&text=医生',
-          doctorName: '王医生',
-          title: '主任医师',
-          hospital: '北京大学第一医院',
-          specialty: '心血管内科',
-          expertise: '心血管疾病,心脏病,冠心病,心胸血...',
-          status: 'pendingVisit',
-          patientName: '王先生',
-          date: '2020-05-05',
-          time: '下午',
-          price: 50
-        }
-      ]
+      appointmentList: []
     };
   },
   computed: {
@@ -151,11 +117,15 @@ export default {
         duration: 2000,
       })
     }
+    // 加载预约数据
+    this.loadAppointments();
   },
   onShow() {
     // 监听主题变更
     uni.$on('themeChange', this.updateTheme);
     this.updateTheme();
+    // 每次显示时重新加载数据（可能在其他页面有新增预约）
+    this.loadAppointments();
   },
   onHide() {
     uni.$off('themeChange', this.updateTheme);
@@ -199,12 +169,45 @@ export default {
     },
     switchTab(tabKey) {
       this.activeTab = tabKey;
-      // 这里可以根据选中的标签过滤列表
+      // 根据选中的标签过滤列表
+      this.filterAppointments();
+    },
+    loadAppointments() {
+      // 从存储中加载所有预约数据
       this.filterAppointments();
     },
     filterAppointments() {
-      // 根据 activeTab 过滤预约列表的逻辑
-      // 这里暂时显示所有数据
+      // 根据 activeTab 过滤预约列表
+      try {
+        const allAppointments = getAppointmentsByStatus(this.activeTab);
+        
+        // 格式化日期显示（将"2020年05月05日"转换为"2020-05-05"）
+        this.appointmentList = allAppointments.map(item => {
+          // 如果日期格式是"2020年05月05日"，转换为"2020-05-05"
+          let formattedDate = item.date;
+          if (formattedDate && formattedDate.includes('年')) {
+            const dateMatch = formattedDate.match(/(\d{4})年(\d{1,2})月(\d{1,2})日/);
+            if (dateMatch) {
+              const year = dateMatch[1];
+              const month = dateMatch[2].padStart(2, '0');
+              const day = dateMatch[3].padStart(2, '0');
+              formattedDate = `${year}-${month}-${day}`;
+            }
+          }
+          
+          return {
+            ...item,
+            date: formattedDate,
+            // 确保有默认值
+            avatar: item.avatar || 'https://dummyimage.com/120x120/4a90e2/ffffff&text=医生',
+            expertise: item.expertise || '专业领域',
+            price: item.price || 0
+          };
+        });
+      } catch (error) {
+        console.error('加载预约数据失败:', error);
+        this.appointmentList = [];
+      }
     },
     getStatusText(status) {
       const statusMap = {
@@ -249,6 +252,40 @@ export default {
       } catch (e) {
         return false;
       }
+    },
+    
+    
+    // 显示支付链接弹窗
+    showPayUrlModal(payUrl) {
+      uni.showModal({
+        title: '支付链接',
+        content: '请复制以下链接到浏览器中打开完成支付：\n\n' + (payUrl.length > 100 ? payUrl.substring(0, 100) + '...' : payUrl),
+        showCancel: false,
+        confirmText: '复制链接',
+        success: (modalRes) => {
+          if (modalRes.confirm) {
+            // 复制到剪贴板
+            if (typeof navigator !== 'undefined' && navigator.clipboard) {
+              navigator.clipboard.writeText(payUrl).then(() => {
+                uni.showToast({
+                  title: '链接已复制到剪贴板',
+                  icon: 'success'
+                });
+              }).catch(() => {
+                uni.showToast({
+                  title: '复制失败，请手动复制',
+                  icon: 'none'
+                });
+              });
+            } else {
+              uni.showToast({
+                title: '请手动复制链接',
+                icon: 'none'
+              });
+            }
+          }
+        }
+      });
     },
     
     async goPay(item) {
@@ -305,6 +342,7 @@ export default {
         console.log('🔍 调试信息 - payUrl长度:', res.payUrl?.length || 0);
         console.log('🔍 调试信息 - payUrl前100字符:', res.payUrl?.substring(0, 100) || '无');
         console.log('🔍 调试信息 - payUrl是否包含gateway.do:', res.payUrl?.includes('gateway.do') || false);
+        console.log('🔍 完整 payUrl:', res.payUrl);
 
         // 验证 payUrl 是否完整
         if (!res.payUrl || typeof res.payUrl !== 'string') {
@@ -342,14 +380,16 @@ export default {
 
         // 跳转到支付宝支付页面
         // #ifdef H5
-        if (typeof window !== 'undefined') {
-          try {
-            // 检测 payUrl 是 URL 还是 HTML form
-            const isHtmlForm = res.payUrl.trim().startsWith('<form') || res.payUrl.includes('<form');
+        try {
+          // 检测 payUrl 是 URL 还是 HTML form
+          const isHtmlForm = res.payUrl.trim().startsWith('<form') || res.payUrl.includes('<form');
+          
+          if (isHtmlForm) {
+            // 如果是 HTML form，需要注入到页面并自动提交
+            console.log('📝 检测到HTML form，将注入页面并自动提交...');
             
-            if (isHtmlForm) {
-              // 如果是 HTML form，需要注入到页面并自动提交
-              console.log('📝 检测到HTML form，将注入页面并自动提交...');
+            // 在 uni-app H5 环境下，需要确保 DOM 已加载
+            if (typeof document !== 'undefined') {
               const div = document.createElement('div');
               div.innerHTML = res.payUrl;
               div.style.display = 'none';
@@ -358,50 +398,133 @@ export default {
               // 查找表单并提交
               const form = div.querySelector('form');
               if (form) {
+                // 使用 setTimeout 确保 DOM 已渲染
                 setTimeout(() => {
                   form.submit();
-                }, 100);
+                }, 200);
               } else {
                 throw new Error('无法找到表单元素');
               }
             } else {
-              // 如果是 URL，直接跳转
-              console.log('🔗 检测到URL，直接跳转...');
-              console.log('🔗 payUrl前200字符:', res.payUrl.substring(0, 200));
-              setTimeout(() => {
-                window.location.href = res.payUrl;
-              }, 100);
+              throw new Error('当前环境不支持 DOM 操作');
             }
-          } catch (jumpError) {
-            console.error('❌ 跳转失败:', jumpError);
-            uni.showToast({
-              title: '跳转失败，请重试',
-              icon: 'none',
-              duration: 3000
-            });
-            // 尝试使用 window.open 作为备用方案
-            try {
-              if (!res.payUrl.includes('<form')) {
-                window.open(res.payUrl, '_self');
+          } else {
+            // 如果是 URL，直接跳转
+            console.log('🔗 检测到URL，准备跳转到支付页面...');
+            console.log('🔗 payUrl前200字符:', res.payUrl.substring(0, 200));
+            
+            // 在 uni-app H5 环境下，使用 window.location.href 跳转
+            if (typeof window !== 'undefined') {
+              try {
+                console.log('🔗 尝试使用 window.location.href 跳转...');
+                // 直接跳转，如果遇到502错误，用户会看到错误页面
+                // 如果支付宝沙箱不可用，后端会自动降级到模拟支付
+                window.location.href = res.payUrl;
+              } catch (hrefError) {
+                console.warn('⚠️ window.location.href 失败，尝试备用方案:', hrefError);
+                // 备用方案1：使用 window.location.replace
+                try {
+                  window.location.replace(res.payUrl);
+                } catch (replaceError) {
+                  console.warn('⚠️ window.location.replace 也失败，尝试 window.open:', replaceError);
+                  // 备用方案2：使用 window.open
+                  try {
+                    window.open(res.payUrl, '_self');
+                  } catch (openError) {
+                    console.error('❌ 所有跳转方式都失败:', openError);
+                    this.showPayUrlModal(res.payUrl);
+                  }
+                }
               }
-            } catch (openError) {
-              console.error('❌ window.open 也失败:', openError);
+            } else {
+              throw new Error('当前环境不支持 window 对象');
             }
           }
-        } else {
+        } catch (jumpError) {
+          console.error('❌ 跳转失败:', jumpError);
           uni.showToast({
-            title: '当前环境不支持支付跳转',
-            icon: 'none'
+            title: '跳转失败，请重试',
+            icon: 'none',
+            duration: 3000
           });
+          this.showPayUrlModal(res.payUrl);
         }
         // #endif
         
-        // #ifndef H5
-        // 非H5环境（如小程序、App）需要使用相应的支付SDK
-        uni.showToast({
-          title: '请在H5浏览器中完成支付',
-          icon: 'none',
-          duration: 2000
+        // #ifdef APP-PLUS
+        // App环境下，使用 plus.runtime.openURL 打开支付URL
+        try {
+          console.log('📱 App环境：准备打开支付URL...');
+          console.log('🔗 payUrl前200字符:', res.payUrl.substring(0, 200));
+          
+          // 检测是否为沙箱版本
+          const isSandbox = res.payUrl.includes('sandbox') || res.payUrl.includes('alipaydev.com');
+          console.log('🔍 支付环境检测:', isSandbox ? '✅ 沙箱环境' : '⚠️ 正式环境');
+          
+          if (!isSandbox) {
+            console.warn('⚠️ 警告：当前支付URL不是沙箱版本！');
+            uni.showToast({
+              title: '警告：当前不是沙箱环境',
+              icon: 'none',
+              duration: 2000
+            });
+          }
+          
+          // 检查支付URL格式
+          if (!res.payUrl.includes('gateway.do') && !res.payUrl.includes('mobileclientgw')) {
+            uni.showToast({
+              title: '支付URL格式错误',
+              icon: 'none',
+              duration: 3000
+            });
+            console.error('❌ 支付URL格式错误:', res.payUrl);
+            return;
+          }
+          
+          // 使用 plus.runtime.openURL 打开支付URL
+          // 这会尝试打开支付宝APP，如果未安装则打开浏览器
+          if (typeof plus !== 'undefined' && plus.runtime) {
+            plus.runtime.openURL(res.payUrl, (error) => {
+              if (error) {
+                console.error('❌ 打开支付URL失败:', error);
+                uni.showToast({
+                  title: '打开支付失败，请检查是否安装支付宝',
+                  icon: 'none',
+                  duration: 3000
+                });
+                // 备用方案：显示支付URL让用户手动打开
+                this.showPayUrlModal(res.payUrl);
+              } else {
+                console.log('✅ 支付URL已打开');
+              }
+            });
+          } else {
+            console.error('❌ plus.runtime 不可用');
+            uni.showToast({
+              title: '当前环境不支持打开支付',
+              icon: 'none',
+              duration: 3000
+            });
+            this.showPayUrlModal(res.payUrl);
+          }
+        } catch (appError) {
+          console.error('❌ App环境支付失败:', appError);
+          uni.showToast({
+            title: '打开支付失败，请重试',
+            icon: 'none',
+            duration: 3000
+          });
+          this.showPayUrlModal(res.payUrl);
+        }
+        // #endif
+        
+        // #ifdef MP
+        // 小程序环境：提示用户在浏览器中打开
+        uni.showModal({
+          title: '支付提示',
+          content: '小程序暂不支持直接支付，请在浏览器中打开链接完成支付',
+          showCancel: false,
+          confirmText: '知道了'
         });
         // #endif
       } catch (error) {
@@ -559,6 +682,20 @@ export default {
   padding-right: 30rpx;
   height: calc(100vh - 200rpx);
   box-sizing: border-box;
+}
+
+/* 空状态 */
+.empty-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 100rpx 0;
+  
+  .empty-text {
+    font-size: 28rpx;
+    color: var(--text-color-secondary);
+    transition: color 0.3s ease;
+  }
 }
 
 /* 预约卡片 */

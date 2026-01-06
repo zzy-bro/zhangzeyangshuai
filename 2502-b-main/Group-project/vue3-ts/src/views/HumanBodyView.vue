@@ -778,10 +778,10 @@ const createClickableMarkers = () => {
     // 创建透明的可点击球体（用于点击检测）
     const geometry = new THREE.SphereGeometry(0.12, 16, 16)
     const material = new THREE.MeshBasicMaterial({
-      transparent: true,
+    transparent: true,
       opacity: 0.01, // 几乎完全透明，仅用于点击检测
       visible: true
-    })
+  })
     const marker = new THREE.Mesh(geometry, material)
     
     // 设置位置
@@ -793,16 +793,16 @@ const createClickableMarkers = () => {
     // 添加到场景
     humanBody.add(marker)
     clickableMarkers.push(marker)
-    
+
     // 创建带数字的圆圈精灵
     const texture = createNumberedCircleTexture(id, 64)
     const spriteMaterial = new THREE.SpriteMaterial({
       map: texture,
-      transparent: true,
+    transparent: true,
       opacity: 0.95,
       depthTest: false,
       depthWrite: false
-    })
+  })
     const sprite = new THREE.Sprite(spriteMaterial)
     sprite.scale.set(0.15, 0.15, 1)
     sprite.position.copy(position)
@@ -1031,9 +1031,9 @@ const initHumanBody = async () => {
     const width = humanBodyRef.value.clientWidth
     const height = humanBodyRef.value.clientHeight
     if (width > 0 && height > 0) {
-      camera.aspect = width / height
-      camera.updateProjectionMatrix()
-      renderer.setSize(width, height)
+    camera.aspect = width / height
+    camera.updateProjectionMatrix()
+    renderer.setSize(width, height)
       // 确保canvas可以接收点击事件
       renderer.domElement.style.pointerEvents = 'auto'
       renderer.domElement.style.cursor = 'pointer'

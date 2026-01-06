@@ -14,6 +14,22 @@
 		onLaunch: function() {
 			console.log('App Launch')
 			
+			// #ifdef APP-PLUS
+			// 清除可能存在的无效API地址（如natapp等）
+			try {
+				const storedUrl = uni.getStorageSync('API_BASE_URL')
+				if (storedUrl) {
+					// 如果包含natapp或无效地址，清除它
+					if (storedUrl.includes('natapp') || storedUrl.includes('127.0.0.1:80') || !storedUrl.includes('http')) {
+						console.warn('⚠️ 清除无效的API地址:', storedUrl)
+						uni.removeStorageSync('API_BASE_URL')
+					}
+				}
+			} catch (e) {
+				console.warn('检查API地址失败:', e)
+			}
+			// #endif
+			
 			// 应用启动埋点
 			trackPageView('app_launch')
 			
