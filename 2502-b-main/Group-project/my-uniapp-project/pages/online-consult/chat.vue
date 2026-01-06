@@ -523,6 +523,26 @@ onMounted(async () => {
     }
   }
 
+  // 如果没有医生ID，尝试从后端获取在岗医生ID
+  if (!doctorId.value || doctorId.value === 'doctor_001') {
+    try {
+      const doctorResponse = await request({
+        url: '/chat/on-duty-doctors',
+        method: 'GET'
+      })
+      
+      if (doctorResponse.success && doctorResponse.data && doctorResponse.data.length > 0) {
+        // 选择第一个在岗医生
+        doctorId.value = doctorResponse.data[0]
+        console.log('✅ 从后端获取到在岗医生ID:', doctorId.value)
+      } else {
+        console.warn('⚠️ 没有在岗医生，使用默认医生ID:', doctorId.value)
+      }
+    } catch (error) {
+      console.warn('⚠️ 获取在岗医生列表失败，使用默认医生ID:', error)
+    }
+  }
+
   // 初始化 Socket.IO 服务
   await initSocketService()
   

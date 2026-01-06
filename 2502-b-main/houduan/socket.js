@@ -254,7 +254,36 @@ function initSocketIO(server) {
         });
 
         // 查找接收者的Socket ID（直接点对点）
-        const targetSocketId = onlineUsers.get(toUserId);
+        let targetSocketId = onlineUsers.get(toUserId);
+        
+        // 如果找不到接收者，且toUserId是医生ID（以'doctor_'开头或是在岗医生），尝试查找在岗医生
+        if (!targetSocketId && (toUserId.startsWith('doctor_') || onDutyDoctors.has(toUserId))) {
+          console.log(`🔍 未找到用户 ${toUserId}，尝试查找在岗医生...`);
+          
+          // 如果toUserId是'doctor_001'这样的默认值，查找第一个在岗医生
+          if (toUserId === 'doctor_001' || toUserId.startsWith('doctor_')) {
+            // 查找所有在岗医生，选择第一个
+            const onDutyDoctorIds = Array.from(onDutyDoctors.keys());
+            if (onDutyDoctorIds.length > 0) {
+              const firstOnDutyDoctorId = onDutyDoctorIds[0];
+              targetSocketId = onlineUsers.get(firstOnDutyDoctorId);
+              if (targetSocketId) {
+                console.log(`✅ 找到在岗医生 ${firstOnDutyDoctorId}，将消息发送给该医生`);
+                // 更新消息的toUserId为实际医生ID
+                message.toUserId = firstOnDutyDoctorId;
+              }
+            }
+          } else {
+            // 如果toUserId不是默认值，尝试直接查找在岗医生
+            if (onDutyDoctors.has(toUserId)) {
+              const doctorData = onDutyDoctors.get(toUserId);
+              targetSocketId = doctorData?.socketId;
+              if (targetSocketId) {
+                console.log(`✅ 找到在岗医生 ${toUserId} 的Socket ID`);
+              }
+            }
+          }
+        }
         
         if (!targetSocketId) {
           console.log(`⚠️ 用户 ${toUserId} 不在线，消息将保存到数据库（离线消息）`);
