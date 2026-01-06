@@ -489,6 +489,172 @@ function initSocketIO(server) {
       }
     });
 
+    // ==================== 语音/视频通话信令处理 ====================
+    
+    // 存储通话状态：callId -> { callerId, calleeId, type: 'audio'|'video', status }
+    const activeCalls = new Map();
+    
+    // 发起通话
+    socket.on('call:initiate', (data) => {
+      const { toUserId, callType = 'video' } = data; // callType: 'audio' | 'video'
+      const fromUserId = userSockets.get(socket.id);
+      
+      if (!fromUserId || !toUserId) {
+        socket.emit('call:error', { error: '缺少用户ID' });
+        return;
+      }
+      
+      const targetSocketId = onlineUsers.get(toUserId);
+      if (!targetSocketId) {
+        socket.emit('call:error', { error: '对方不在线' });
+        return;
+      }
+      
+      const callId = `call_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+      
+      // 保存通话信息
+      activeCalls.set(callId, {
+        callerId: fromUserId,
+        calleeId: toUserId,
+        type: callType,
+        status: 'ringing',
+        callId: callId,
+        startTime: Date.now()
+      });
+      
+      console.log(`📞 发起通话: ${fromUserId} -> ${toUserId} (${callType})`);
+      
+      // 通知被叫方
+      io.to(targetSocketId).emit('call:incoming', {
+        callId,
+        fromUserId,
+        callType,
+        callerInfo: data.callerInfo || {}
+      });
+      
+      // 通知主叫方
+      socket.emit('call:initiated', {
+        callId,
+        toUserId,
+        callType
+      });
+    });
+    
+    // 接听通话
+    socket.on('call:accept', (data) => {
+      const { callId } = data;
+      const userId = userSockets.get(socket.id);
+      
+      const call = activeCalls.get(callId);
+      if (!call) {
+        socket.emit('call:error', { error: '通话不存在' });
+        return;
+      }
+      
+      if (call.calleeId !== userId && call.callerId !== userId) {
+        socket.emit('call:error', { error: '无权接听此通话' });
+        return;
+      }
+      
+      call.status = 'accepted';
+      activeCalls.set(callId, call);
+      
+      const callerSocketId = onlineUsers.get(call.callerId);
+      const calleeSocketId = onlineUsers.get(call.calleeId);
+      
+      console.log(`✅ 通话已接听: ${callId}`);
+      
+      // 通知双方通话已接听
+      if (callerSocketId) {
+        io.to(callerSocketId).emit('call:accepted', { callId, userId });
+      }
+      if (calleeSocketId) {
+        io.to(calleeSocketId).emit('call:accepted', { callId, userId });
+      }
+    });
+    
+    // 拒绝通话
+    socket.on('call:reject', (data) => {
+      const { callId } = data;
+      const userId = userSockets.get(socket.id);
+      
+      const call = activeCalls.get(callId);
+      if (!call) {
+        return;
+      }
+      
+      const callerSocketId = onlineUsers.get(call.callerId);
+      
+      console.log(`❌ 通话被拒绝: ${callId}`);
+      
+      // 通知主叫方
+      if (callerSocketId) {
+        io.to(callerSocketId).emit('call:rejected', { callId, userId });
+      }
+      
+      // 清理通话记录
+      activeCalls.delete(callId);
+    });
+    
+    // 挂断通话
+    socket.on('call:end', (data) => {
+      const { callId } = data;
+      const userId = userSockets.get(socket.id);
+      
+      const call = activeCalls.get(callId);
+      if (!call) {
+        return;
+      }
+      
+      const callerSocketId = onlineUsers.get(call.callerId);
+      const calleeSocketId = onlineUsers.get(call.calleeId);
+      
+      console.log(`📴 通话已挂断: ${callId}`);
+      
+      // 通知双方
+      if (callerSocketId) {
+        io.to(callerSocketId).emit('call:ended', { callId, userId });
+      }
+      if (calleeSocketId) {
+        io.to(calleeSocketId).emit('call:ended', { callId, userId });
+      }
+      
+      // 清理通话记录
+      activeCalls.delete(callId);
+    });
+    
+    // WebRTC 信令：发送 offer
+    socket.on('call:offer', (data) => {
+      const { callId, offer, toUserId } = data;
+      const targetSocketId = onlineUsers.get(toUserId);
+      
+      if (targetSocketId) {
+        io.to(targetSocketId).emit('call:offer', { callId, offer });
+      }
+    });
+    
+    // WebRTC 信令：发送 answer
+    socket.on('call:answer', (data) => {
+      const { callId, answer, toUserId } = data;
+      const targetSocketId = onlineUsers.get(toUserId);
+      
+      if (targetSocketId) {
+        io.to(targetSocketId).emit('call:answer', { callId, answer });
+      }
+    });
+    
+    // WebRTC 信令：交换 ICE 候选
+    socket.on('call:ice-candidate', (data) => {
+      const { callId, candidate, toUserId } = data;
+      const targetSocketId = onlineUsers.get(toUserId);
+      
+      if (targetSocketId) {
+        io.to(targetSocketId).emit('call:ice-candidate', { callId, candidate });
+      }
+    });
+    
+    // ==================== 通话信令处理结束 ====================
+
     // 断开连接
     socket.on('disconnect', () => {
       const userId = userSockets.get(socket.id);
