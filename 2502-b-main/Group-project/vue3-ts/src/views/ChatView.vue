@@ -9,9 +9,12 @@ import {
   offMessage,
   setCurrentUserId,
   isSocketConnected,
-  getSocketInstance
+  getSocketInstance,
+  onIncomingCall,
+  offIncomingCall
 } from '@/utils/socket'
 import { useAuthStore } from '@/stores/auth'
+import getCallManager from '@/utils/callManager'
 
 interface PatientCardData {
   patientInfo: {
@@ -50,6 +53,16 @@ const showImagePreview = ref(false)
 const previewImageUrl = ref('')
 const previewImageList = ref<string[]>([])
 const previewCurrentIndex = ref(0)
+
+// 通话相关状态
+const isInCall = ref(false)
+const callType = ref<'audio' | 'video'>('video')
+const isMuted = ref(false)
+const isVideoEnabled = ref(true)
+const callStatusText = ref('')
+const localVideoRef = ref<HTMLVideoElement | null>(null)
+const remoteVideoRef = ref<HTMLVideoElement | null>(null)
+let callManager: ReturnType<typeof getCallManager> | null = null
 
 // 患者列表相关
 interface Patient {
@@ -177,6 +190,9 @@ onUnmounted(() => {
   }
   // 注意：这里不调用disconnectSocket()，让Socket保持连接
   // 如果确实需要断开，可以在路由守卫中处理
+  
+  // 清理通话资源
+  cleanupCallManager()
 })
 
 /**
@@ -223,6 +239,9 @@ async function initSocketService() {
     
     // 监听接收消息
     onMessage(handleReceiveMessage)
+    
+    // 初始化通话管理器
+    initCallManager()
     
   scrollToBottom()
   } catch (error: any) {
@@ -1118,6 +1137,163 @@ async function toggleDuty(onDuty: boolean) {
   }
 }
 
+/**
+ * ==================== 通话相关方法 ====================
+ */
+
+// 初始化通话管理器
+function initCallManager() {
+  callManager = getCallManager()
+  
+  // 监听来电
+  onIncomingCall((data) => {
+    handleIncomingCall(data)
+  })
+}
+
+// 发起视频通话
+async function startVideoCall() {
+  if (!callManager) {
+    alert('通话功能未初始化')
+    return
+  }
+  
+  if (!selectedPatientId.value) {
+    alert('请先选择患者')
+    return
+  }
+  
+  try {
+    callType.value = 'video'
+    isInCall.value = true
+    callStatusText.value = '正在连接...'
+    
+    await nextTick()
+    
+    await callManager.startCall(
+      selectedPatientId.value,
+      'video',
+      localVideoRef.value,
+      remoteVideoRef.value
+    )
+    callStatusText.value = '通话中...'
+  } catch (error: any) {
+    console.error('发起视频通话失败:', error)
+    alert(error.message || '发起通话失败')
+    isInCall.value = false
+  }
+}
+
+// 发起语音通话
+async function startAudioCall() {
+  if (!callManager) {
+    alert('通话功能未初始化')
+    return
+  }
+  
+  if (!selectedPatientId.value) {
+    alert('请先选择患者')
+    return
+  }
+  
+  try {
+    callType.value = 'audio'
+    isInCall.value = true
+    callStatusText.value = '正在连接...'
+    
+    await nextTick()
+    
+    await callManager.startCall(
+      selectedPatientId.value,
+      'audio',
+      localVideoRef.value,
+      remoteVideoRef.value
+    )
+    callStatusText.value = '通话中...'
+  } catch (error: any) {
+    console.error('发起语音通话失败:', error)
+    alert(error.message || '发起通话失败')
+    isInCall.value = false
+  }
+}
+
+// 处理来电
+async function handleIncomingCall(data: any) {
+  const { callId, fromUserId, callType: incomingCallType } = data
+  
+  const confirm = window.confirm(
+    `来自 ${fromUserId} 的${incomingCallType === 'video' ? '视频' : '语音'}通话，是否接听？`
+  )
+  
+  if (confirm) {
+    try {
+      callType.value = incomingCallType
+      isInCall.value = true
+      callStatusText.value = '通话中...'
+      
+      await nextTick()
+      
+      await callManager!.answerCall(
+        callId,
+        fromUserId,
+        incomingCallType,
+        localVideoRef.value,
+        remoteVideoRef.value
+      )
+    } catch (error: any) {
+      console.error('接听通话失败:', error)
+      alert('接听失败')
+      isInCall.value = false
+    }
+  } else {
+    if (callManager) {
+      callManager.rejectCall(callId)
+    }
+  }
+}
+
+// 挂断通话
+function endCall() {
+  if (callManager) {
+    callManager.endCall()
+  }
+  isInCall.value = false
+  callStatusText.value = ''
+}
+
+// 切换静音
+function toggleMute() {
+  if (callManager) {
+    isMuted.value = !callManager.toggleMute()
+  }
+}
+
+// 切换视频
+function toggleVideo() {
+  if (callManager) {
+    isVideoEnabled.value = callManager.toggleVideo()
+  }
+}
+
+// 切换摄像头
+function switchCamera() {
+  if (callManager) {
+    callManager.switchCamera()
+  }
+}
+
+// 清理通话资源
+function cleanupCallManager() {
+  if (callManager) {
+    callManager.cleanup()
+  }
+  offIncomingCall()
+}
+
+/**
+ * ==================== 通话相关方法结束 ====================
+ */
+
 </script>
 
 <template>
@@ -1313,6 +1489,14 @@ async function toggleDuty(onDuty: boolean) {
 
       <!-- 输入区域 -->
       <div class="chat-input-area">
+        <div class="call-buttons-wrapper">
+          <button class="call-btn" @click="startVideoCall" title="视频通话" :disabled="!selectedPatientId || !isConnected">
+            📹
+          </button>
+          <button class="call-btn" @click="startAudioCall" title="语音通话" :disabled="!selectedPatientId || !isConnected">
+            📞
+          </button>
+        </div>
         <div class="input-wrapper">
           <textarea
             v-model="inputText"
@@ -1386,6 +1570,49 @@ async function toggleDuty(onDuty: boolean) {
           </div>
         </div>
       </div>
+      </div>
+    </div>
+
+    <!-- 通话界面 -->
+    <div v-if="isInCall" class="call-modal">
+      <div class="call-content">
+        <!-- 远程视频 -->
+        <video
+          ref="remoteVideoRef"
+          class="remote-video"
+          autoplay
+          playsinline
+        ></video>
+        
+        <!-- 本地视频（小窗口） -->
+        <video
+          ref="localVideoRef"
+          class="local-video"
+          autoplay
+          playsinline
+          muted
+        ></video>
+        
+        <!-- 通话控制按钮 -->
+        <div class="call-controls">
+          <button class="call-control-btn" @click="toggleMute">
+            {{ isMuted ? '🔇' : '🎤' }}
+          </button>
+          <button v-if="callType === 'video'" class="call-control-btn" @click="toggleVideo">
+            {{ isVideoEnabled ? '📹' : '📷' }}
+          </button>
+          <button v-if="callType === 'video'" class="call-control-btn" @click="switchCamera">
+            🔄
+          </button>
+          <button class="call-control-btn end-call" @click="endCall">
+            📴
+          </button>
+        </div>
+        
+        <!-- 通话状态 -->
+        <div class="call-status">
+          <span>{{ callStatusText }}</span>
+        </div>
       </div>
     </div>
   </div>
@@ -2345,5 +2572,129 @@ async function toggleDuty(onDuty: boolean) {
   .chat-wrapper {
     max-height: calc(100vh - 150px);
   }
+}
+
+/* 通话按钮样式 */
+.call-buttons-wrapper {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+  justify-content: center;
+}
+
+.call-btn {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f0f0f0;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  font-size: 20px;
+  transition: all 0.2s;
+}
+
+.call-btn:hover:not(:disabled) {
+  background: #e0e0e0;
+  transform: scale(1.05);
+}
+
+.call-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 通话界面样式 */
+.call-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #000;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.call-content {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.remote-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+
+.local-video {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  width: 200px;
+  height: 150px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 2px solid #fff;
+  background: #000;
+  z-index: 10;
+}
+
+.call-controls {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  z-index: 10;
+}
+
+.call-control-btn {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.3);
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  transition: all 0.2s;
+}
+
+.call-control-btn:hover {
+  opacity: 0.8;
+  transform: scale(1.1);
+}
+
+.call-control-btn.end-call {
+  background: #f56c6c;
+}
+
+.call-status {
+  position: absolute;
+  top: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff;
+  font-size: 16px;
+  z-index: 10;
+  background: rgba(0, 0, 0, 0.5);
+  padding: 10px 20px;
+  border-radius: 20px;
+  backdrop-filter: blur(10px);
 }
 </style>
