@@ -204,31 +204,40 @@ export default {
         // 使用当前登录用户的ID，确保只读取当前用户的记录
         const allConsultations = getAllConsultations(patientId)
         
-        // 按患者姓名分组：同一个患者姓名使用同一个咨询页面
-        const patientNameMap = new Map()
+        // 按患者信息分组：通过姓名+性别+年龄来区分不同的患者（图二中的信息）
+        const patientKeyMap = new Map()
+        
+        // 生成患者唯一标识（姓名+性别+年龄）
+        const getPatientKey = (patientInfo) => {
+          const name = (patientInfo.name || '未知患者').trim()
+          const gender = (patientInfo.gender || '').trim()
+          const age = patientInfo.age || ''
+          // 使用"姓名|性别|年龄"作为唯一标识，通过图二中的信息来区分
+          return `${name}|${gender}|${age}`
+        }
         
         allConsultations.forEach(consultation => {
           const patientInfo = consultation.patientInfo || {}
-          const patientName = patientInfo.name || '未知患者'
+          const patientKey = getPatientKey(patientInfo)
           
-          // 使用患者姓名作为key（同一患者姓名使用同一个咨询页面）
-          if (!patientNameMap.has(patientName)) {
+          // 使用患者信息（姓名+性别+年龄）作为key，通过图二中的信息来区分
+          if (!patientKeyMap.has(patientKey)) {
             // 如果还没有这个患者的记录，直接添加
-            patientNameMap.set(patientName, consultation)
+            patientKeyMap.set(patientKey, consultation)
           } else {
             // 如果已存在，比较更新时间，保留最新的
-            const existing = patientNameMap.get(patientName)
+            const existing = patientKeyMap.get(patientKey)
             const existingTime = existing.updatedAt || existing.createdAt || existing.lastMessageTime || 0
             const newTime = consultation.updatedAt || consultation.createdAt || consultation.lastMessageTime || 0
             
             if (newTime > existingTime) {
-              patientNameMap.set(patientName, consultation)
+              patientKeyMap.set(patientKey, consultation)
             }
           }
         })
         
         // 转换为数组并按更新时间排序（最新的在前面）
-        this.consultations = Array.from(patientNameMap.values())
+        this.consultations = Array.from(patientKeyMap.values())
           .sort((a, b) => {
             const timeA = a.updatedAt || a.createdAt || a.lastMessageTime || 0
             const timeB = b.updatedAt || b.createdAt || b.lastMessageTime || 0
@@ -262,14 +271,21 @@ export default {
       return firstChar.toUpperCase()
     },
     
-    // 判断两个患者是否相同（只根据姓名判断，同一账号下的同姓名使用同一个key值）
+    // 判断两个患者是否相同（通过姓名+性别+年龄判断，图二中的信息）
     isSamePatient(patient1, patient2) {
       if (!patient1 || !patient2) return false
       const name1 = (patient1.name || '').trim()
       const name2 = (patient2.name || '').trim()
+      const gender1 = (patient1.gender || '').trim()
+      const gender2 = (patient2.gender || '').trim()
+      const age1 = patient1.age || ''
+      const age2 = patient2.age || ''
       
-      // 只要姓名相同，就认为是同一患者（同一账号下的同姓名使用同一个key值）
-      return name1 === name2 && name1 !== ''
+      // 通过姓名+性别+年龄来判断是否是同一患者（图二中的信息）
+      return name1 === name2 && 
+             name1 !== '' && 
+             gender1 === gender2 && 
+             age1 === age2
     },
     
     // 查看咨询详情
@@ -280,18 +296,24 @@ export default {
         app.globalData = {}
       }
       
-      // 获取当前选中的患者信息
+      // 获取当前选中的患者信息（图二中的信息：姓名、性别、年龄）
       const currentPatient = consultation.patientInfo || {}
-      // 同一账号下的同姓名使用同一个key值（只根据姓名判断）
-      const currentPatientKey = currentPatient.name || ''
+      // 通过患者信息（姓名+性别+年龄）生成唯一标识，通过图二中的信息来区分
+      const getPatientKey = (patientInfo) => {
+        const name = (patientInfo.name || '未知患者').trim()
+        const gender = (patientInfo.gender || '').trim()
+        const age = patientInfo.age || ''
+        return `${name}|${gender}|${age}`
+      }
+      const currentPatientKey = getPatientKey(currentPatient)
       
       // 检查是否有之前的咨询记录（从全局数据中获取）
       const previousConsultData = app.globalData.consultData || {}
       const previousPatient = previousConsultData.patient || {}
-      const previousPatientKey = previousPatient.name || ''
+      const previousPatientKey = getPatientKey(previousPatient)
       
-      // 判断是否是同一患者（只根据患者姓名判断）
-      const isSamePatient = currentPatientKey === previousPatientKey && currentPatientKey !== ''
+      // 判断是否是同一患者（通过姓名+性别+年龄判断，图二中的信息）
+      const isSamePatient = currentPatientKey === previousPatientKey && currentPatientKey !== '未知患者||'
       
       if (isSamePatient && consultation.id) {
         // 患者相同，继续之前的咨询（恢复咨询进度）

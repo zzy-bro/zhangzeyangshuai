@@ -203,15 +203,45 @@ export function getUserInfo() {
     }
   }
   // #endif
-  const userInfo = uni.getStorageSync(USER_INFO_KEY)
+  
+  // 1）优先读取新版KEY：sso_user_info
+  let userInfo = uni.getStorageSync(USER_INFO_KEY)
   if (userInfo) {
     try {
-      return typeof userInfo === 'string' ? JSON.parse(userInfo) : userInfo
+      const parsed = typeof userInfo === 'string' ? JSON.parse(userInfo) : userInfo
+      // 同步到旧KEY（保持兼容）
+      uni.setStorageSync('userInfo', parsed)
+      // #ifdef H5
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('userInfo', JSON.stringify(parsed))
+      }
+      // #endif
+      return parsed
     } catch (e) {
       console.error('Failed to parse user info:', e)
-      return null
     }
   }
+  
+  // 2）兼容旧版KEY：userInfo（很多页面直接用了这个KEY）
+  const legacyUserInfo = uni.getStorageSync('userInfo')
+  if (legacyUserInfo) {
+    try {
+      const parsed = typeof legacyUserInfo === 'string' ? JSON.parse(legacyUserInfo) : legacyUserInfo
+      // 发现旧KEY有值时，同步一份到新KEY，避免后续读不到
+      uni.setStorageSync(USER_INFO_KEY, JSON.stringify(parsed))
+      // #ifdef H5
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(USER_INFO_KEY, JSON.stringify(parsed))
+        localStorage.setItem('userInfo', JSON.stringify(parsed))
+      }
+      // #endif
+      console.log('✅ 从旧KEY读取用户信息并同步到新KEY')
+      return parsed
+    } catch (e) {
+      console.error('Failed to parse legacy user info:', e)
+    }
+  }
+  
   return null
 }
 

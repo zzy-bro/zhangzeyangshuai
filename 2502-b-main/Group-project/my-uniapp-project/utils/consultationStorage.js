@@ -94,9 +94,13 @@ export function saveConsultation(consultationData, userId = null) {
           return true
         }
         
-        // 优先根据患者姓名匹配（同一账号下的同姓名使用同一个key值，不考虑性别和年龄）
-        if (newInfo.name && rInfo.name === newInfo.name) {
-          // 只要姓名相同，就认为是同一患者（同一账号下的同姓名使用同一个咨询页面）
+        // 根据患者信息（姓名+性别+年龄）匹配，通过图二中的信息来区分
+        const nameMatch = newInfo.name && rInfo.name === newInfo.name
+        const genderMatch = (newInfo.gender || '') === (rInfo.gender || '')
+        const ageMatch = (newInfo.age || '') === (rInfo.age || '')
+        
+        // 通过姓名+性别+年龄来判断是否是同一患者（图二中的信息）
+        if (nameMatch && genderMatch && ageMatch) {
           return true
         }
         
