@@ -264,7 +264,7 @@ let humanBody: THREE.Group | null = null
 let animationId: number | null = null
 let controls: OrbitControls | null = null
 let raycaster: THREE.Raycaster | null = null
-let mouse: THREE.Vector2 = new THREE.Vector2()
+const mouse: THREE.Vector2 = new THREE.Vector2()
 let clickableMarkers: THREE.Mesh[] = []
 
 // 选中的肌肉信息
