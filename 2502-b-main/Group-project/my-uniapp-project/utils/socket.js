@@ -44,8 +44,18 @@ async function loadSocketIOModule() {
  * @param {object} userInfo - 用户信息
  */
 export async function connectSocket(userId, userInfo = {}) {
+  // 如果已有连接，检查用户ID是否变化
   if (socketInstance && isConnected) {
-    return socketInstance
+    // 如果用户ID不同，需要断开旧连接，重新连接（切换账号）
+    if (currentUserId !== userId) {
+      console.log('🔄 检测到用户ID变化，断开旧连接:', currentUserId, '->', userId)
+      disconnectSocket()
+      // 继续执行下面的连接逻辑
+    } else {
+      // 用户ID相同，直接返回现有连接
+      console.log('✅ Socket.IO 已连接，用户ID相同，复用现有连接')
+      return socketInstance
+    }
   }
 
   try {
@@ -128,6 +138,7 @@ export async function connectSocket(userId, userInfo = {}) {
       socketInstance.on('reconnect', (attemptNumber) => {
         console.log(`✅ 重连成功 (尝试 ${attemptNumber} 次)`)
         isConnected = true
+        currentUserId = userId // 更新当前用户ID
 
         // 重新发送用户上线事件
         socketInstance.emit('user:online', {
