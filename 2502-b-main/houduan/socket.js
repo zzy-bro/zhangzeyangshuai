@@ -4,10 +4,16 @@
 
 const { Server } = require('socket.io');
 const http = require('http');
+const Message = require('./models/Message');
+const Consultation = require('./models/Consultation');
 
 // 存储在线用户
 const onlineUsers = new Map(); // userId -> socketId
 const userSockets = new Map(); // socketId -> userId
+// 存储在岗医生
+const onDutyDoctors = new Map(); // doctorId -> { doctorInfo, socketId }
+// 存储患者信息（从消息中获取）
+const patientInfoMap = new Map(); // patientId -> { name, avatar, lastMessage, lastMessageTime, unreadCount }
 
 /**
  * 初始化 Socket.IO 服务
@@ -28,7 +34,7 @@ function initSocketIO(server) {
     console.log('✅ 新用户连接:', socket.id);
 
     // 用户上线
-    socket.on('user:online', (data) => {
+    socket.on('user:online', async (data) => {
       const { userId, userInfo } = data;
       
       if (userId) {
@@ -38,6 +44,99 @@ function initSocketIO(server) {
         console.log(`👤 用户上线: ${userId} (${userInfo?.name || '未知'})`);
         console.log(`📋 当前在线用户列表:`, Array.from(onlineUsers.keys()));
         console.log(`🔗 Socket 映射:`, Array.from(onlineUsers.entries()));
+        
+        // 如果是患者（不是医生），更新患者信息并保存到数据库
+        if (!userId.startsWith('doctor_')) {
+          let patientInfo = patientInfoMap.get(userId) || {};
+          const updatedPatientInfo = {
+            id: userId,
+            name: userInfo?.name || patientInfo.name || '患者',
+            avatar: userInfo?.avatar || patientInfo.avatar || '👤',
+            gender: userInfo?.gender || patientInfo.gender,
+            age: userInfo?.age || patientInfo.age,
+            lastMessage: patientInfo.lastMessage || '',
+            lastMessageTime: patientInfo.lastMessageTime || Date.now(),
+            unreadCount: patientInfo.unreadCount || 0,
+            isOnline: true
+          };
+          
+          patientInfoMap.set(userId, updatedPatientInfo);
+          
+          // 不在这里创建咨询记录，只在患者发送消息时才创建
+          // 这样可以避免从"我的咨询"进入时创建新的咨询记录
+          // 只更新患者信息到内存中，不操作数据库
+          console.log('ℹ️ 患者上线，更新患者信息到内存（不创建新咨询记录）');
+          
+          // 检查是否已有咨询记录（只检查，不创建）
+          // 只通知已有咨询记录的患者，避免在医生端创建新的患者项
+          try {
+            // 查找所有在岗医生，检查是否已有咨询记录
+            if (onDutyDoctors.size > 0) {
+              const consultationChecks = [];
+              
+              for (const [doctorId, doctorData] of onDutyDoctors.entries()) {
+                // 只查找现有记录，不创建新的（支持按姓名匹配，同姓名使用同一个咨询记录）
+                const checkPromise = (async () => {
+                  // 首先尝试根据patientId查找
+                  let existingConsultation = await Consultation.findOne({
+                    patientId: userId,
+                    doctorId: doctorId,
+                    status: { $ne: 'closed' }
+                  });
+                  
+                  // 如果根据patientId没找到，且提供了患者姓名，尝试根据姓名匹配
+                  if (!existingConsultation && updatedPatientInfo.name) {
+                    existingConsultation = await Consultation.findOne({
+                      'patientInfo.name': updatedPatientInfo.name,
+                      doctorId: doctorId,
+                      status: { $ne: 'closed' }
+                    });
+                    
+                    if (existingConsultation) {
+                      console.log(`🔍 根据姓名找到同名患者的咨询记录: ${updatedPatientInfo.name}，将合并到现有记录`);
+                    }
+                  }
+                  
+                  if (existingConsultation) {
+                    console.log(`✅ 患者 ${userId} (${updatedPatientInfo.name || '未知'}) 已有咨询记录，医生: ${doctorId}`);
+                    // 更新患者信息（如果提供了新信息）
+                    if (updatedPatientInfo.name || updatedPatientInfo.gender || updatedPatientInfo.age) {
+                      existingConsultation.patientInfo = {
+                        ...existingConsultation.patientInfo,
+                        name: updatedPatientInfo.name || existingConsultation.patientInfo.name,
+                        gender: updatedPatientInfo.gender || existingConsultation.patientInfo.gender,
+                        age: updatedPatientInfo.age || existingConsultation.patientInfo.age,
+                        avatar: updatedPatientInfo.avatar || existingConsultation.patientInfo.avatar,
+                        id: userId
+                      };
+                      await existingConsultation.save();
+                    }
+                    
+                    // 只有已有咨询记录的患者才通知医生（避免创建新的患者列表项）
+                    const doctorSocketId = doctorData.socketId;
+                    if (doctorSocketId) {
+                      io.to(doctorSocketId).emit('patient:online', {
+                        patientId: userId,
+                        patientInfo: updatedPatientInfo,
+                        consultationId: existingConsultation._id.toString()
+                      });
+                      console.log(`📢 通知医生 ${doctorId} 患者 ${userId} (${updatedPatientInfo.name || '未知'}) 上线（已有咨询记录）`);
+                    }
+                  } else {
+                    console.log(`ℹ️ 患者 ${userId} (${updatedPatientInfo.name || '未知'}) 与医生 ${doctorId} 暂无咨询记录，不通知医生（避免创建新患者项）`);
+                  }
+                })();
+                
+                consultationChecks.push(checkPromise);
+              }
+              
+              // 等待所有检查完成
+              await Promise.all(consultationChecks);
+            }
+          } catch (dbError) {
+            console.error('❌ 检查咨询记录失败:', dbError);
+          }
+        }
         
         // 通知用户上线成功
         socket.emit('user:online:success', {
@@ -70,11 +169,60 @@ function initSocketIO(server) {
       }
     });
 
-    // 发送消息
+    // 医生上岗/下岗
+    socket.on('doctor:duty', (data) => {
+      const { doctorId, onDuty, doctorInfo } = data;
+      
+      if (!doctorId) {
+        socket.emit('doctor:duty:error', {
+          error: '缺少医生ID'
+        });
+        return;
+      }
+      
+      if (onDuty) {
+        // 上岗
+        const socketId = onlineUsers.get(doctorId);
+        if (socketId) {
+          onDutyDoctors.set(doctorId, {
+            doctorInfo: doctorInfo || {},
+            socketId: socketId,
+            onDutyAt: Date.now()
+          });
+          console.log(`✅ 医生上岗: ${doctorId} (${doctorInfo?.name || '未知'})`);
+          console.log(`📋 当前在岗医生:`, Array.from(onDutyDoctors.keys()));
+          
+          // 通知医生上岗成功
+          socket.emit('doctor:duty:success', {
+            doctorId,
+            onDuty: true
+          });
+        } else {
+          console.warn(`⚠️ 医生 ${doctorId} 不在线，无法上岗`);
+          socket.emit('doctor:duty:error', {
+            error: '医生不在线，请先连接Socket.IO'
+          });
+        }
+      } else {
+        // 下岗
+        onDutyDoctors.delete(doctorId);
+        console.log(`👋 医生下岗: ${doctorId}`);
+        console.log(`📋 当前在岗医生:`, Array.from(onDutyDoctors.keys()));
+        
+        // 通知医生下岗成功
+        socket.emit('doctor:duty:success', {
+          doctorId,
+          onDuty: false
+        });
+      }
+    });
+
+    // 发送消息（标准点对点聊天）
     socket.on('message:send', async (data) => {
       try {
-        const { fromUserId, toUserId, content, type = 'text', extra } = data;
+        const { fromUserId, toUserId, content, type = 'text', extra, createdBy } = data;
 
+        // 验证必要参数
         if (!fromUserId || !toUserId || !content) {
           socket.emit('message:error', {
             error: '缺少必要参数: fromUserId, toUserId, content'
@@ -82,46 +230,204 @@ function initSocketIO(server) {
           return;
         }
 
+        // 生成消息ID和时间戳
+        const messageId = `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+        const timestamp = Date.now();
+        
+        // 构建标准消息对象
         const message = {
-          id: `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+          id: messageId,
+          messageId: messageId,
           fromUserId,
           toUserId,
           content,
           type,
           extra: extra || {},
-          timestamp: Date.now(),
+          timestamp: timestamp,
           status: 'sent'
         };
 
         console.log(`📨 消息发送: ${fromUserId} -> ${toUserId}`, {
           content: content.substring(0, 50) + (content.length > 50 ? '...' : ''),
-          type
+          type,
+          messageId
         });
 
-        // TODO: 保存消息到数据库
-        // await saveMessageToDB(message);
-
-        // 发送给接收者
+        // 查找接收者的Socket ID（直接点对点）
         const targetSocketId = onlineUsers.get(toUserId);
-        console.log(`🔍 查找接收者 ${toUserId} 的 Socket ID:`, {
-          targetSocketId,
-          onlineUsers: Array.from(onlineUsers.entries())
-        });
         
+        if (!targetSocketId) {
+          console.log(`⚠️ 用户 ${toUserId} 不在线，消息将保存到数据库（离线消息）`);
+        }
+        
+        // 保存消息到数据库（无论接收者是否在线）
+        try {
+          const conversationId = Message.generateConversationId(fromUserId, toUserId);
+          const messageDoc = new Message({
+            messageId: message.id,
+            fromUserId: message.fromUserId,
+            toUserId: message.toUserId,
+            content: message.content,
+            type: message.type,
+            extra: message.extra,
+            status: targetSocketId ? 'sent' : 'pending', // 如果接收者不在线，标记为待发送
+            conversationId: conversationId
+          });
+          
+          await messageDoc.save();
+          console.log(`💾 消息已保存到数据库: ${message.id} (状态: ${targetSocketId ? 'sent' : 'pending'})`);
+        } catch (dbError) {
+          console.error('❌ 保存消息到数据库失败:', dbError);
+          socket.emit('message:error', {
+            error: '保存消息失败: ' + dbError.message
+          });
+          return;
+        }
+        
+        // 如果接收者在线，实时发送消息
         if (targetSocketId) {
           io.to(targetSocketId).emit('message:receive', message);
-          console.log(`✅ 消息已送达: ${toUserId} (Socket ID: ${targetSocketId})`);
+          console.log(`✅ 消息已实时送达: ${toUserId} (Socket ID: ${targetSocketId})`);
+          
+          // 更新消息状态为已送达
+          try {
+            await Message.updateOne(
+              { messageId: message.id },
+              { $set: { status: 'delivered' } }
+            );
+          } catch (updateError) {
+            console.error('❌ 更新消息状态失败:', updateError);
+          }
         } else {
-          console.log(`⚠️ 用户 ${toUserId} 不在线，消息将保存到数据库`);
-          console.log(`📋 当前在线用户:`, Array.from(onlineUsers.keys()));
-          // TODO: 保存离线消息
+          // 接收者离线，消息已保存，等待用户上线后拉取
+          console.log(`ℹ️ 接收者 ${toUserId} 离线，消息已保存，等待上线后拉取`);
         }
-
-        // 确认发送成功
+        
+        // 发送成功确认给发送者
         socket.emit('message:sent', {
           messageId: message.id,
-          timestamp: message.timestamp
+          timestamp: message.timestamp,
+          status: targetSocketId ? 'delivered' : 'pending'
         });
+          
+        // 更新咨询记录（标准聊天系统：患者和医生之间的对话）
+        // 确定患者ID和医生ID
+        let patientId = null;
+        let doctorId = null;
+        
+        if (fromUserId && !fromUserId.startsWith('doctor_') && toUserId && toUserId.startsWith('doctor_')) {
+          // 患者发送给医生
+          patientId = fromUserId;
+          doctorId = toUserId;
+        } else if (fromUserId && fromUserId.startsWith('doctor_') && toUserId && !toUserId.startsWith('doctor_')) {
+          // 医生回复给患者
+          patientId = toUserId;
+          doctorId = fromUserId;
+        }
+        
+        // 如果有有效的患者ID和医生ID，更新咨询记录
+        if (patientId && doctorId) {
+          try {
+            // 获取患者信息
+            const currentPatientInfo = patientInfoMap.get(patientId) || {};
+            const patientInfo = {
+              name: currentPatientInfo.name || '患者',
+              gender: currentPatientInfo.gender,
+              age: currentPatientInfo.age,
+              avatar: currentPatientInfo.avatar || '👤',
+              id: patientId
+            };
+            
+            // 查找或创建咨询记录（支持按姓名匹配，同姓名使用同一个咨询记录）
+            // createdBy是前台账号ID（当前登录用户的ID），用于查询该前台账号替所有患者进行的问诊
+            const consultation = await Consultation.findOrCreate(
+              patientId,
+              doctorId,
+              patientInfo,
+              createdBy // 传递前台账号ID
+            );
+            
+            // 添加消息到咨询记录（传入已找到的consultation对象，避免重复查找）
+            await Consultation.addMessage(
+              patientId,
+              doctorId,
+              message.id,
+              content,
+              type,
+              consultation, // 传入已找到的consultation对象
+              patientInfo, // 传入患者信息（以防需要重新查找）
+              createdBy // 传递前台账号ID
+            );
+            
+            // 如果消息包含患者信息卡片，更新症状描述、图片和患者信息
+            if (type === 'patient-card' && message.extra && message.extra.patientCardData) {
+              const cardData = message.extra.patientCardData;
+              
+              // 更新患者信息
+              if (cardData.patientInfo) {
+                consultation.patientInfo = {
+                  ...consultation.patientInfo,
+                  ...cardData.patientInfo
+                };
+                // 同时更新内存中的患者信息
+                if (fromUserId === patientId) {
+                  const currentPatientInfo = patientInfoMap.get(patientId) || {};
+                  const updatedPatientInfo = {
+                    ...currentPatientInfo,
+                    name: cardData.patientInfo.name || currentPatientInfo.name,
+                    gender: cardData.patientInfo.gender || currentPatientInfo.gender,
+                    age: cardData.patientInfo.age || currentPatientInfo.age
+                  };
+                  patientInfoMap.set(patientId, updatedPatientInfo);
+                }
+              }
+              
+              // 更新症状描述
+              consultation.symptomDescription = cardData.symptomDescription || consultation.symptomDescription;
+              
+              // 更新图片
+              if (cardData.images && cardData.images.length > 0) {
+                consultation.symptomImages = cardData.images.map(img => ({
+                  path: img.url,
+                  thumb: img.thumb || img.url,
+                  type: img.type || 'image'
+                }));
+                consultation.imageCount = consultation.symptomImages.length;
+              }
+              
+              await consultation.save();
+            }
+            
+            // 如果是患者发送的消息，更新患者列表（通知医生）
+            if (fromUserId === patientId) {
+              const patientInfo = patientInfoMap.get(patientId) || {};
+              const updatedPatientInfo = {
+                id: patientId,
+                name: patientInfo.name || '患者',
+                avatar: patientInfo.avatar || '👤',
+                lastMessage: type === 'text' ? content.substring(0, 50) : (type === 'image' ? '[图片]' : '[消息]'),
+                lastMessageTime: message.timestamp,
+                unreadCount: (patientInfo.unreadCount || 0) + 1,
+                isOnline: !!onlineUsers.get(patientId)
+              };
+              
+              patientInfoMap.set(patientId, updatedPatientInfo);
+              
+              // 通知医生更新患者列表
+              const doctorSocketId = onlineUsers.get(doctorId);
+              if (doctorSocketId) {
+                io.to(doctorSocketId).emit('patient:list:update', {
+                  patientId: patientId,
+                  patientInfo: updatedPatientInfo
+                });
+              }
+            }
+            
+            console.log(`💾 咨询记录已更新: ${patientId} <-> ${doctorId}`);
+          } catch (dbError) {
+            console.error('❌ 保存咨询记录失败:', dbError);
+          }
+        }
 
       } catch (error) {
         console.error('❌ 处理消息失败:', error);
@@ -132,11 +438,19 @@ function initSocketIO(server) {
     });
 
     // 已读回执
-    socket.on('message:read', (data) => {
+    socket.on('message:read', async (data) => {
       const { messageIds, fromUserId, toUserId } = data;
       
       if (messageIds && Array.isArray(messageIds)) {
         console.log(`✅ 消息已读: ${toUserId} 已读来自 ${fromUserId} 的 ${messageIds.length} 条消息`);
+        
+        // 更新数据库中的消息状态
+        try {
+          await Message.markAsRead(messageIds, toUserId);
+          console.log(`💾 消息已读状态已更新到数据库`);
+        } catch (dbError) {
+          console.error('❌ 更新消息已读状态失败:', dbError);
+        }
         
         // 通知发送者消息已读
         const senderSocketId = onlineUsers.get(fromUserId);
@@ -147,8 +461,6 @@ function initSocketIO(server) {
             readAt: Date.now()
           });
         }
-
-        // TODO: 更新数据库中的消息状态
       }
     });
 
@@ -183,6 +495,11 @@ function initSocketIO(server) {
       if (userId) {
         onlineUsers.delete(userId);
         userSockets.delete(socket.id);
+        // 如果是在岗医生，也要从在岗列表中移除
+        if (onDutyDoctors.has(userId)) {
+          onDutyDoctors.delete(userId);
+          console.log(`👋 在岗医生断开连接并自动下岗: ${userId}`);
+        }
         console.log(`👋 用户断开连接: ${userId}`);
         
         // 广播用户下线
@@ -218,9 +535,33 @@ function isUserOnline(userId) {
   return onlineUsers.has(userId);
 }
 
+/**
+ * 获取在岗医生列表
+ */
+function getOnDutyDoctors() {
+  return Array.from(onDutyDoctors.keys());
+}
+
+/**
+ * 检查医生是否在岗
+ */
+function isDoctorOnDuty(doctorId) {
+  return onDutyDoctors.has(doctorId);
+}
+
+/**
+ * 获取患者列表（供医生端使用）
+ */
+function getPatientList() {
+  return Array.from(patientInfoMap.values());
+}
+
 module.exports = {
   initSocketIO,
   getOnlineUsers,
-  isUserOnline
+  isUserOnline,
+  getOnDutyDoctors,
+  isDoctorOnDuty,
+  getPatientList
 };
 

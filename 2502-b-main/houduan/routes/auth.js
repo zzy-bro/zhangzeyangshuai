@@ -693,7 +693,7 @@ router.put('/me', authenticate, async (req, res) => {
       });
     }
 
-    const { avatarUrl, nickname, gender, phone } = req.body;
+    const { avatarUrl, nickname, gender, phone, realname, idCard, authStatus } = req.body;
 
     const update = {};
     // 允许空字符串，明确处理所有情况
@@ -714,6 +714,19 @@ router.put('/me', authenticate, async (req, res) => {
     if (phone !== undefined) {
       // 即使是空字符串也要更新（允许清空手机号）
       update.phone = typeof phone === 'string' ? phone.trim() : String(phone).trim();
+    }
+    // 支持更新实名认证信息
+    if (realname !== undefined) {
+      update.realname = typeof realname === 'string' ? realname.trim() : String(realname).trim();
+    }
+    if (idCard !== undefined) {
+      update.idCard = typeof idCard === 'string' ? idCard.trim().toUpperCase() : String(idCard).trim().toUpperCase();
+    }
+    if (authStatus !== undefined) {
+      // 认证状态：'已认证' 或 '未认证'
+      if (authStatus === '已认证' || authStatus === '未认证') {
+        update.authStatus = authStatus;
+      }
     }
 
     // 记录更新日志
@@ -770,7 +783,10 @@ router.put('/me', authenticate, async (req, res) => {
       avatarUrl: user.avatarUrl ? '已设置' : '未设置',
       nickname: user.nickname || '未设置',
       gender: user.gender || '未设置',
-      phone: user.phone || '未设置'
+      phone: user.phone || '未设置',
+      authStatus: user.authStatus || '未设置',
+      realname: user.realname ? '已设置' : '未设置',
+      idCard: user.idCard ? '已设置' : '未设置'
     });
 
     res.json({

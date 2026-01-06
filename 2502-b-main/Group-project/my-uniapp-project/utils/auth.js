@@ -3,12 +3,16 @@
  * 与vue3后台管理系统共享token
  */
 
-// API基础URL - 与Vue3后台管理系统使用相同的地址
-// 如需修改，请同时修改 utils/api.js 和 Vue3项目的 .env 文件
-const API_BASE_URL = 'http://localhost:3000/api'
+// API基础URL - 从config.js导入，自动根据运行环境切换
+import { API_BASE_URL } from './config.js'
 
 // Token存储key（与vue3项目保持一致）
+// 说明：
+// - 新版单点登录使用 `sso_token`
+// - 旧版uni-app页面大量使用 `token`
+// 为了兼容两种存储方式，这里统一做双向兼容处理
 const TOKEN_KEY = 'sso_token'
+const LEGACY_TOKEN_KEY = 'token'
 const REFRESH_TOKEN_KEY = 'sso_refresh_token'
 const USER_INFO_KEY = 'sso_user_info'
 
@@ -19,15 +23,56 @@ export function getToken() {
   // H5环境下，优先从localStorage读取（与Vue3共享）
   // #ifdef H5
   if (typeof localStorage !== 'undefined') {
-    const token = localStorage.getItem(TOKEN_KEY)
+    // 先尝试读取 sso_token
+    let token = localStorage.getItem(TOKEN_KEY)
     if (token) {
       // 同步到uni.storage（保持兼容）
       uni.setStorageSync(TOKEN_KEY, token)
+      uni.setStorageSync(LEGACY_TOKEN_KEY, token) // 同时同步到旧KEY
+      return token
+    }
+    // 如果sso_token没有，尝试读取旧的token
+    token = localStorage.getItem(LEGACY_TOKEN_KEY)
+    if (token) {
+      // 同步到新KEY和uni.storage
+      localStorage.setItem(TOKEN_KEY, token)
+      uni.setStorageSync(TOKEN_KEY, token)
+      uni.setStorageSync(LEGACY_TOKEN_KEY, token)
       return token
     }
   }
   // #endif
-  return uni.getStorageSync(TOKEN_KEY) || null
+  
+  // 1）优先读取新版KEY：sso_token
+  let token = uni.getStorageSync(TOKEN_KEY)
+  if (token) {
+    // 同步到旧KEY（保持兼容）
+    uni.setStorageSync(LEGACY_TOKEN_KEY, token)
+    // #ifdef H5
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(TOKEN_KEY, token)
+      localStorage.setItem(LEGACY_TOKEN_KEY, token)
+    }
+    // #endif
+    return token
+  }
+
+  // 2）兼容旧版KEY：token（很多页面直接用了这个KEY）
+  const legacyToken = uni.getStorageSync(LEGACY_TOKEN_KEY)
+  if (legacyToken) {
+    // 发现旧KEY有值时，同步一份到新KEY，避免后续读不到
+    uni.setStorageSync(TOKEN_KEY, legacyToken)
+    // #ifdef H5
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(TOKEN_KEY, legacyToken)
+      localStorage.setItem(LEGACY_TOKEN_KEY, legacyToken)
+    }
+    // #endif
+    console.log('✅ 从旧KEY读取token并同步到新KEY')
+    return legacyToken
+  }
+
+  return null
 }
 
 /**
@@ -100,10 +145,12 @@ export function setToken(token) {
     console.log('UniApp已发送token更新消息，token长度:', token.length)
   }
   // #endif
-  // #endif
   // 同时保存到uni.storage（保持兼容）
+  // 1）保存到新的单点登录KEY
   uni.setStorageSync(TOKEN_KEY, token)
-  console.log('Token已保存，长度:', token.length)
+  // 2）为兼容旧代码，再保存一份到旧KEY：token
+  uni.setStorageSync(LEGACY_TOKEN_KEY, token)
+  console.log('Token已保存，长度:', token.length, '（sso_token 与 token 双KEY同步）')
 }
 
 /**

@@ -12,14 +12,17 @@ require('./models/AdminUser'); // 管理员用户模型（用于 vue3-ts，映�
 require('./models/IdCardVerify');
 require('./models/VerificationCode');
 require('./models/TrackingEvent');
+require('./models/Message'); // 消息模型
+require('./models/Consultation'); // 咨询记录模型
 
 const idcardRoutes = require('./routes/idcard');
 const chatRoutes = require('./routes/chat');
 const authRoutes = require('./routes/auth');
 const adminAuthRoutes = require('./routes/admin-auth'); // 管理员认证路由（用于 vue3-ts）
 const trackingRoutes = require('./routes/tracking');
-// 支付路由
-const payRoutes = require('./routes/pay');
+const videoRoutes = require('./routes/video'); // 视频上传路由
+// 支付路由（如果需要可以取消注释并安装 alipay-sdk）
+// const payRoutes = require('./routes/pay');
 
 // 创建Express应用
 const app = express();
@@ -32,6 +35,9 @@ const port = process.env.PORT || 3000;
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
+// 配置静态文件服务 - 用于访问上传的文件
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
 // 请求日志中间件
 app.use((req, res, next) => {
   console.log(`📝 ${new Date().toISOString()} - ${req.method} ${req.url}`);
@@ -40,12 +46,42 @@ app.use((req, res, next) => {
 
 // 解决CORS跨域问题 - 必须在所有路由之前
 app.use((req, res, next) => {
-  // 允许的来源（开发环境允许所有，生产环境应该限制）
-  const allowedOrigins = ['http://localhost:5173', 'http://localhost:5174', 'http://localhost:3000'];
   const origin = req.headers.origin;
+
+  // 允许的前端地址（支持通过环境变量配置）
+  // 默认允许常见的开发端口，也可以通过环境变量 ALLOWED_ORIGINS 配置（多个地址用逗号分隔）
+  const defaultOrigins = [
+    'http://localhost:5174', // Vue3 管理端（Vite默认端口）
+    'http://localhost:5173', // uniapp H5 端或其他前端（Vite默认端口）
+    'http://localhost:3000', // 如果前端和后端在同一端口
+    'http://127.0.0.1:5174',
+    'http://127.0.0.1:5173',
+    'http://127.0.0.1:3000',
+  ];
   
-  if (allowedOrigins.includes(origin) || !origin) {
-    res.setHeader('Access-Control-Allow-Origin', origin || '*');
+  // 从环境变量读取额外允许的源（多个地址用逗号分隔）
+  const envOrigins = process.env.ALLOWED_ORIGINS 
+    ? process.env.ALLOWED_ORIGINS.split(',').map(org => org.trim())
+    : [];
+  
+  const allowedOrigins = [...defaultOrigins, ...envOrigins];
+
+  // 开发环境：允许所有localhost和127.0.0.1的请求（方便调试）
+  // 生产环境：只允许配置的源
+  if (process.env.NODE_ENV === 'development') {
+    // 开发环境：允许所有localhost、127.0.0.1和配置的源
+    if (origin && (
+      origin.includes('localhost') || 
+      origin.includes('127.0.0.1') || 
+      allowedOrigins.includes(origin)
+    )) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+    }
+  } else {
+    // 生产环境：只允许配置的源
+    if (origin && allowedOrigins.includes(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+    }
   }
   
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
@@ -201,8 +237,10 @@ app.use('/api/auth', authRoutes);
 app.use('/api/admin-auth', adminAuthRoutes);
 // 埋点统计相关路由
 app.use('/api/tracking', trackingRoutes);
-// 支付相关路由
-app.use('/api/pay', payRoutes);
+// 视频上传相关路由
+app.use('/api/video', videoRoutes);
+// 支付相关路由（如果需要可以取消注释并安装 alipay-sdk）
+// app.use('/api/pay', payRoutes);
 
 // 删除测试数据路由 - 删除所有测试数据
 app.delete('/data', async (req, res) => {

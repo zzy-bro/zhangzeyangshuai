@@ -2,6 +2,7 @@
  * uni-app 请求工具
  * 统一处理请求、token、错误处理
  */
+import { API_BASE_URL } from './config.js'
 
 const BASE_URL = 'http://localhost:3000/api'; // 后端API基础地址
 
@@ -26,13 +27,35 @@ export function request(options) {
       showError = true
     } = options;
 
-    // 获取token
+    // 获取token - 直接读取两个KEY，确保兼容
     let token = '';
     if (needAuth) {
       try {
-        token = uni.getStorageSync('token') || '';
+        // 优先读取 sso_token（新KEY）
+        token = uni.getStorageSync('sso_token') || '';
+        // 如果新KEY没有，读取旧KEY：token
+        if (!token) {
+          token = uni.getStorageSync('token') || '';
+          // 如果从旧KEY读到，同步到新KEY
+          if (token) {
+            uni.setStorageSync('sso_token', token);
+            console.log('✅ 从旧KEY读取token并同步到新KEY');
+          }
+        }
+        // H5环境下，也检查localStorage
+        // #ifdef H5
+        if (!token && typeof localStorage !== 'undefined') {
+          token = localStorage.getItem('sso_token') || localStorage.getItem('token') || '';
+          if (token) {
+            // 同步到uni.storage
+            uni.setStorageSync('sso_token', token);
+            uni.setStorageSync('token', token);
+          }
+        }
+        // #endif
       } catch (e) {
         console.error('获取token失败:', e);
+        token = '';
       }
     }
 
@@ -158,4 +181,7 @@ export function put(url, data = {}, needAuth = true) {
 export function del(url, data = {}, needAuth = true) {
   return request({ url, method: 'DELETE', data, needAuth });
 }
+
+// 默认导出request函数（兼容性）
+export default request;
 

@@ -165,6 +165,15 @@
       }
     },
     {
+      "path": "pages/mine/messages",
+      "style": {
+        "navigationBarTitleText": "我的消息",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f5f5f5"
+      }
+    },
+    {
       "path": "pages/settings/settings",
       "style": {
         "navigationBarTitleText": "设置",
@@ -198,6 +207,24 @@
         "navigationBarBackgroundColor": "#ffffff",
         "navigationBarTextStyle": "black",
         "backgroundColor": "#f3f5fb"
+      }
+    },
+    {
+      "path": "pages/settings/address/address-edit",
+      "style": {
+        "navigationBarTitleText": "新增地址",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f3f5fb"
+      }
+    },
+    {
+      "path": "pages/settings/address/map-selector",
+      "style": {
+        "navigationBarTitleText": "选择地址",
+        "navigationBarBackgroundColor": "#ffffff",
+        "navigationBarTextStyle": "black",
+        "backgroundColor": "#f5f5f5"
       }
     },
     {
