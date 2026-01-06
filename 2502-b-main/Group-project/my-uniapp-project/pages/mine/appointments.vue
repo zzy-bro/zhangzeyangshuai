@@ -326,7 +326,7 @@ export default {
         });
 
         if (loadingShown) {
-          uni.hideLoading();
+        uni.hideLoading();
           loadingShown = false;
         }
 
@@ -540,7 +540,7 @@ export default {
         // #endif
       } catch (error) {
         if (loadingShown) {
-          uni.hideLoading();
+        uni.hideLoading();
           loadingShown = false;
         }
         console.error('发起支付失败:', error);
