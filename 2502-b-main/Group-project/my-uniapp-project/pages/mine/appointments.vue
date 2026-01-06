@@ -310,11 +310,13 @@ export default {
         });
 
         // 传递设备类型信息给后端
+        // 强制使用浏览器支付模式（避免系统繁忙错误）
         const res = await post('/pay/alipay/createOrder', {
           amount,
           subject: `${item.doctorName}就诊费用`,
           appointmentId: item.id || '',
-          isMobile: isMobile // 传递设备类型
+          isMobile: isMobile, // 传递设备类型
+          forceBrowser: true // 强制使用浏览器支付，不尝试打开APP
         });
 
         uni.hideLoading();
