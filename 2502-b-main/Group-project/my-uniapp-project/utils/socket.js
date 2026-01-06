@@ -4,6 +4,10 @@
  */
 import { SOCKET_URL } from './config.js'
 
+// 配置项：是否启用 Socket.IO 连接
+// 在开发环境下默认关闭，避免后端服务未启动时出现大量错误
+const ENABLE_SOCKET_CONNECTION = false
+
 let socketInstance = null
 let isConnected = false
 let currentUserId = null
@@ -45,6 +49,26 @@ export async function connectSocket(userId, userInfo = {}) {
   }
 
   try {
+    // 检查是否启用 Socket.IO 连接
+    if (!ENABLE_SOCKET_CONNECTION) {
+      console.log('⚠️ Socket.IO 连接已禁用，返回模拟连接')
+      // 返回模拟的 socket 实例，避免调用方出错
+      socketInstance = {
+        connected: false,
+        id: 'mock_socket_id',
+        on: () => {},
+        off: () => {},
+        emit: () => {},
+        disconnect: () => {}
+      }
+      isConnected = false
+      currentUserId = userId
+      // 模拟连接成功，避免调用方出错
+      return new Promise((resolve) => {
+        resolve(socketInstance)
+      })
+    }
+    
     // #ifdef H5
     // H5 环境使用 socket.io-client
     // 先加载模块
@@ -156,9 +180,25 @@ export function disconnectSocket() {
  * @param {string} content - 消息内容
  * @param {string} type - 消息类型
  * @param {object} extra - 额外数据
+ * @param {string} createdBy - 前台账号ID（创建者ID，用于保存咨询记录）
  */
-export function sendMessage(toUserId, content, type = 'text', extra = {}) {
+export function sendMessage(toUserId, content, type = 'text', extra = {}, createdBy = null) {
   return new Promise((resolve, reject) => {
+    // 如果 Socket.IO 连接未启用，返回模拟成功
+    if (!ENABLE_SOCKET_CONNECTION) {
+      console.log('📤 Socket.IO 连接已禁用，模拟消息发送成功:', {
+        toUserId,
+        type,
+        content: content.substring(0, 50) + (content.length > 50 ? '...' : '')
+      })
+      resolve({
+        success: true,
+        messageId: `msg_${Date.now()}_mock`,
+        timestamp: Date.now()
+      })
+      return
+    }
+    
     if (!socketInstance || !isConnected) {
       reject(new Error('Socket.IO 未连接'))
       return
@@ -240,7 +280,8 @@ export function sendMessage(toUserId, content, type = 'text', extra = {}) {
         content,
         type,
         extra,
-        messageId // 添加消息ID用于追踪
+        messageId, // 添加消息ID用于追踪
+        createdBy // 传递前台账号ID（创建者ID）
       })
       console.log('📨 消息已发送，等待确认...')
     } catch (error) {

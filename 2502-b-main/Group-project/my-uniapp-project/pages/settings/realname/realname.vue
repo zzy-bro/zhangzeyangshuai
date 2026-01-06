@@ -54,7 +54,8 @@
           <input v-model="idCard" class="input" placeholder="自动识别或手动输入" maxlength="18" :disabled="ocrRecognizing" />
         </view>
         
-        <!-- OCR识别结果显示（识别到任何信息时都显示） -->
+        <!-- OCR识别结果显示（已禁用，只自动填充到输入框，不显示详细识别结果） -->
+        <!-- 
         <view v-if="ocrResult && (ocrResult.name || ocrResult.idNumber || ocrResult.address || ocrResult.gender || ocrResult.birthDate || ocrResult.nationality)" class="ocr-result">
           <view class="ocr-result-title">
             <text v-if="ocrResult.name && ocrResult.idNumber">✅ 识别成功</text>
@@ -100,6 +101,7 @@
             <text class="tip-text">⚠️ 部分信息未识别，请手动补充</text>
           </view>
         </view>
+        -->
         
         <!-- 身份证正面 -->
         <view class="upload-section">
@@ -133,12 +135,57 @@
         {{ loading ? '认证中...' : '提交认证' }}
       </view>
     </view>
+    
+    <!-- 摄像头预览模态框 (H5环境) -->
+    <!-- #ifdef H5 -->
+    <view v-if="showCameraModal" class="camera-modal" @click.self="closeCamera">
+      <view class="camera-container">
+        <view class="camera-header">
+          <text class="camera-title">人脸比对认证</text>
+          <text class="camera-close" @click="closeCamera">×</text>
+        </view>
+        <view class="camera-content">
+          <!-- 使用Canvas显示摄像头画面，避免video播放问题 -->
+          <!-- #ifdef H5 -->
+          <!-- Canvas容器，动态创建原生canvas元素 -->
+          <view 
+            id="camera-canvas-container"
+            class="camera-canvas-container"
+            :class="{ 'camera-capturing': isCapturing }"
+          ></view>
+          <video 
+            id="camera-video"
+            autoplay 
+            playsinline
+            webkit-playsinline
+            muted
+            style="display: none;"
+          ></video>
+          <!-- #endif -->
+          <view v-if="!cameraStream" class="camera-loading">
+            <text>正在初始化摄像头...</text>
+          </view>
+          <view v-if="isCapturing" class="camera-flash"></view>
+          <view class="camera-tips">
+            <text class="camera-tips-main">请正对摄像头，确保光线充足</text>
+            <text class="camera-tips-sub">系统将进行活体检测，请确保是本人操作</text>
+          </view>
+        </view>
+        <view class="camera-actions">
+          <view class="camera-btn camera-btn-cancel" @click="closeCamera">取消</view>
+          <view class="camera-btn camera-btn-capture" @click="capturePhoto">拍照</view>
+        </view>
+      </view>
+    </view>
+    <!-- #endif -->
   </view>
 </template>
 
 <script>
-import { verifyIdCard, ocrRecognizeIdCard } from '@/api/idcard.js';
+import { verifyIdCard, ocrRecognizeIdCard, faceVerifyIdCard } from '@/api/idcard.js';
 import { upload } from '@/utils/api.js';
+import { getToken } from '@/utils/auth.js';
+import { API_BASE_URL } from '@/utils/config.js';
 
 export default {
   data() {
@@ -156,9 +203,27 @@ export default {
       idCardFront: '', // 身份证正面图片路径
       idCardBack: '', // 身份证反面图片路径
       idCardFrontPath: '', // 身份证正面本地文件路径（用于上传）
-      idCardBackPath: '' // 身份证反面本地文件路径（用于上传）
+      idCardBackPath: '', // 身份证反面本地文件路径（用于上传）
+      faceImageFile: null, // H5环境下保存的File对象
+      // 摄像头相关
+      showCameraModal: false, // 是否显示摄像头模态框
+      cameraStream: null, // 摄像头流
+      cameraVideo: null, // 视频元素引用（隐藏）
+      cameraCanvas: null, // Canvas元素引用
+      cameraCanvasCtx: null, // Canvas上下文
+      cameraAnimationFrame: null, // 动画帧ID
+      cameraResolve: null, // Promise resolve回调
+      cameraReject: null, // Promise reject回调
+      isCapturing: false, // 是否正在拍照
+      cameraResizeObserver: null // ResizeObserver实例
     };
   },
+  // #ifdef H5
+  beforeDestroy() {
+    // 组件销毁前关闭摄像头
+    this.closeCamera();
+  },
+  // #endif
   onShow() {
     // 从本地存储和全局数据加载已认证信息
     const app = getApp();
@@ -211,6 +276,14 @@ export default {
     async fetchUserInfoFromBackend() {
       const app = getApp();
       try {
+        // 检查是否有token，如果没有token说明未登录，直接使用本地数据
+        const token = uni.getStorageSync('token');
+        if (!token) {
+          console.log('ℹ️ 用户未登录，使用本地数据');
+          this.loadLocalProfile();
+          return;
+        }
+        
         const { request } = await import('@/utils/request.js');
         const res = await request({
           url: '/auth/me',
@@ -229,10 +302,28 @@ export default {
             this.realname = userInfoFromBackend.realname;
             this.idCard = userInfoFromBackend.idCard || '';
             this.authed = true;
+            
+            // 同步到本地存储和全局数据
+            const profile = {
+              realname: userInfoFromBackend.realname,
+              idCard: userInfoFromBackend.idCard,
+              authStatus: '已认证'
+            };
+            app.globalData.userProfile = profile;
+            uni.setStorageSync('userProfile', profile);
           } else {
             this.realname = '';
             this.idCard = '';
             this.authed = false;
+            
+            // 同步到本地存储
+            const profile = {
+              realname: '',
+              idCard: '',
+              authStatus: '未认证'
+            };
+            app.globalData.userProfile = profile;
+            uni.setStorageSync('userProfile', profile);
           }
 
           // 更新用户基本信息
@@ -246,10 +337,16 @@ export default {
           });
         } else {
           // 后端获取失败，使用本地数据
+          console.warn('⚠️ 后端返回数据格式异常，使用本地数据');
           this.loadLocalProfile();
         }
       } catch (error) {
         console.error('❌ 从后端获取用户信息异常:', error);
+        // 如果是401错误（未授权），说明token无效，清除token并使用本地数据
+        if (error.message && error.message.includes('401')) {
+          console.log('ℹ️ Token无效，清除token并使用本地数据');
+          uni.removeStorageSync('token');
+        }
         // 失败时使用本地数据
         this.loadLocalProfile();
       }
@@ -389,35 +486,55 @@ export default {
         }
         
         if (res.success && res.data) {
+          // 输出详细的识别结果用于调试
+          console.log('📋 OCR识别返回数据:', JSON.stringify(res.data, null, 2));
+          console.log('📋 完整响应:', JSON.stringify(res, null, 2));
+          
           // 再次检查识别结果是否为空（双重验证）
           const hasName = res.data.name && res.data.name.trim() !== '';
           const hasIdNumber = res.data.idNumber && res.data.idNumber.trim() !== '';
           
-          // 如果姓名和身份证号都为空，说明不是身份证
+          console.log('📋 检查结果 - 姓名:', hasName ? res.data.name : '空');
+          console.log('📋 检查结果 - 身份证号:', hasIdNumber ? res.data.idNumber : '空');
+          
+          // 如果姓名和身份证号都为空，但允许手动输入（partial模式）
           if (!hasName && !hasIdNumber) {
-            console.warn('⚠️ OCR识别结果为空，不是身份证');
-            uni.hideLoading();
-            uni.showModal({
-              title: '图片验证失败',
-              content: '未识别到身份证信息，请确保上传的是清晰的身份证正面照片',
-              showCancel: false,
-              confirmText: '我知道了',
-              confirmColor: '#4a90e2'
-            });
-            // 清除已上传的图片
-            if (type === 'front') {
-              this.idCardFront = '';
-              this.idCardFrontPath = '';
-              this.frontImageId = null;
-              this.ocrResult = null;
-              this.realname = '';
-              this.idCard = '';
+            if (res.requiresManualInput || res.partial) {
+              // 允许手动输入模式，不清除图片
+              console.log('ℹ️ OCR识别未提取到信息，允许手动输入');
+              uni.hideLoading();
+              uni.showToast({
+                title: '识别未成功，请手动输入信息',
+                icon: 'none',
+                duration: 2000
+              });
+              // 保留图片，允许用户手动输入
+              return;
             } else {
-              this.idCardBack = '';
-              this.idCardBackPath = '';
-              this.backImageId = null;
+              console.warn('⚠️ OCR识别结果为空，不是身份证');
+              uni.hideLoading();
+              uni.showModal({
+                title: '图片验证失败',
+                content: '未识别到身份证信息，请确保上传的是清晰的身份证正面照片',
+                showCancel: false,
+                confirmText: '我知道了',
+                confirmColor: '#4a90e2'
+              });
+              // 清除已上传的图片
+              if (type === 'front') {
+                this.idCardFront = '';
+                this.idCardFrontPath = '';
+                this.frontImageId = null;
+                this.ocrResult = null;
+                this.realname = '';
+                this.idCard = '';
+              } else {
+                this.idCardBack = '';
+                this.idCardBackPath = '';
+                this.backImageId = null;
+              }
+              return;
             }
-            return;
           }
           
           // 保存OCR识别结果
@@ -733,29 +850,299 @@ export default {
         return;
       }
 
-      console.log('✅ 表单验证通过，开始提交...');
+      console.log('✅ 表单验证通过，开始人脸比对认证流程...');
+      
+      // 先弹出摄像头弹框进行人脸比对
       this.loading = true;
 
       try {
-        console.log('📤 开始调用认证API...');
+        // 步骤1: 打开摄像头进行人脸拍照
+        console.log('📸 步骤1: 打开摄像头进行人脸拍照...');
+        let faceImagePath = null;
+        let faceImageId = null;
         
-        // 如果已经有OCR识别的图片ID，直接使用；否则上传图片
-        let frontPath = this.idCardFrontPath;
-        let backPath = this.idCardBackPath;
+        try {
+          faceImagePath = await this.openCameraForFaceVerify();
+          
+          if (!faceImagePath) {
+            console.log('⚠️ 用户取消拍照');
+            this.loading = false;
+            return;
+          }
+          
+          // 步骤2: 上传人脸照片
+          console.log('📤 步骤2: 上传人脸照片...');
+          uni.showLoading({ title: '上传人脸照片中...', mask: true });
+          
+          const token = getToken();
+          const header = {};
+          if (token) {
+            header.Authorization = `Bearer ${token}`;
+          }
+          
+          // #ifdef H5
+          if (this.faceImageFile && faceImagePath.startsWith('blob:')) {
+            console.log('📤 H5环境，使用FormData上传File对象...');
+            const formData = new FormData();
+            formData.append('faceImage', this.faceImageFile);
+            
+            const headers = {};
+            if (token) {
+              headers['Authorization'] = `Bearer ${token}`;
+            }
+            
+            const response = await fetch(`${API_BASE_URL}/idcard/upload-face`, {
+              method: 'POST',
+              headers: headers,
+              body: formData,
+              credentials: 'include'
+            });
+            
+            if (!response.ok) {
+              const errorText = await response.text();
+              throw new Error(`上传失败: HTTP ${response.status} - ${errorText}`);
+            }
+            
+            const data = await response.json();
+            if (data.imageId || data.faceImageId) {
+              faceImageId = data.imageId || data.faceImageId;
+              console.log('✅ 获取到人脸图片ID:', faceImageId);
+            } else {
+              throw new Error(data.message || '上传成功但未返回图片ID');
+            }
+            
+            URL.revokeObjectURL(faceImagePath);
+            this.faceImageFile = null;
+          } else {
+            await new Promise((resolve, reject) => {
+              uni.uploadFile({
+                url: `${API_BASE_URL}/idcard/upload-face`,
+                filePath: faceImagePath,
+                name: 'faceImage',
+                header,
+                success: (res) => {
+                  try {
+                    const data = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+                    if (data.imageId || data.faceImageId) {
+                      faceImageId = data.imageId || data.faceImageId;
+                      console.log('✅ 获取到人脸图片ID:', faceImageId);
+                    }
+                    resolve();
+                  } catch (e) {
+                    reject(e);
+                  }
+                },
+                fail: reject
+              });
+            });
+          }
+          // #endif
+          
+          // #ifndef H5
+          await new Promise((resolve, reject) => {
+            uni.uploadFile({
+              url: `${API_BASE_URL}/idcard/upload-face`,
+              filePath: faceImagePath,
+              name: 'faceImage',
+              header,
+              success: (res) => {
+                try {
+                  const data = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+                  if (data.imageId || data.faceImageId) {
+                    faceImageId = data.imageId || data.faceImageId;
+                    console.log('✅ 获取到人脸图片ID:', faceImageId);
+                  }
+                  resolve();
+                } catch (e) {
+                  reject(e);
+                }
+              },
+              fail: reject
+            });
+          });
+          // #endif
+          
+          uni.hideLoading();
+        } catch (faceError) {
+          uni.hideLoading();
+          this.loading = false;
+          console.error('❌ 人脸拍照或上传失败:', faceError);
+          uni.showModal({
+            title: '人脸拍照失败',
+            content: faceError.message || '人脸拍照或上传失败，请重试',
+            showCancel: false,
+            confirmText: '我知道了',
+            confirmColor: '#4a90e2'
+          });
+          return;
+        }
         
-        // 调用后端API进行实名认证（包含图片）
-        const res = await verifyIdCard(
-          this.realname.trim(), 
-          id, 
-          frontPath || '', 
-          backPath || '',
+        // 步骤3: 确保有身份证正面图片ID
+        if (!this.frontImageId && this.idCardFrontPath) {
+          console.log('📤 步骤3: 上传身份证正面图片...');
+          uni.showLoading({ title: '上传身份证图片中...', mask: true });
+          
+          try {
+            // 上传身份证正面图片
+            const token = getToken();
+            const header = {};
+            if (token) {
+              header.Authorization = `Bearer ${token}`;
+            }
+            
+            await new Promise((resolve, reject) => {
+              uni.uploadFile({
+                url: `${API_BASE_URL}/idcard/upload-front`,
+                filePath: this.idCardFrontPath,
+                name: 'frontImage',
+                header,
+                success: (res) => {
+                  try {
+                    const data = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+                    if (data.imageId) {
+                      this.frontImageId = data.imageId;
+                      console.log('✅ 获取到身份证正面图片ID:', this.frontImageId);
+                    }
+                    resolve();
+                  } catch (e) {
+                    reject(e);
+                  }
+                },
+                fail: reject
+              });
+            });
+            
+            uni.hideLoading();
+          } catch (uploadError) {
+            uni.hideLoading();
+            this.loading = false;
+            console.error('❌ 上传身份证图片失败:', uploadError);
+            uni.showModal({
+              title: '上传失败',
+              content: '上传身份证图片失败，请重试',
+              showCancel: false,
+              confirmText: '我知道了',
+              confirmColor: '#4a90e2'
+            });
+            return;
+          }
+        }
+        
+        if (!this.frontImageId) {
+          this.loading = false;
+          uni.showModal({
+            title: '缺少身份证图片',
+            content: '请先上传身份证正面照片',
+            showCancel: false,
+            confirmText: '我知道了',
+            confirmColor: '#4a90e2'
+          });
+          return;
+        }
+        
+        // 步骤4: 调用人脸身份证比对API
+        console.log('📤 步骤4: 调用人脸身份证比对API...');
+        uni.showLoading({ title: '正在进行人脸比对和实名认证...', mask: true });
+        
+        const res = await faceVerifyIdCard(
+          this.realname.trim(),
+          id,
           this.frontImageId,
-          this.backImageId
+          this.backImageId || '',
+          faceImageId
         );
-        console.log('📥 收到认证响应:', res);
+        
+        uni.hideLoading();
+        console.log('📥 收到人脸比对响应:', res);
+        console.log('📊 响应详情:', {
+          success: res.success,
+          verified: res.verified,
+          similarity: res.similarity,
+          faceVerified: res.faceVerified,
+          realnameVerified: res.realnameVerified,
+          message: res.message,
+          mode: res.mode
+        });
+
+        // 显示人脸比对详细信息
+        if (res.similarity !== null && res.similarity !== undefined) {
+          console.log(`📊 人脸相似度: ${res.similarity}%`);
+          if (res.faceVerified) {
+            console.log(`✅ 人脸比对通过（相似度: ${res.similarity}%，阈值: >=45）`);
+          } else {
+            console.log(`❌ 人脸比对未通过（相似度: ${res.similarity}%，阈值: >=45）`);
+          }
+        } else {
+          if (res.mode === 'face_api_fallback_local_pass') {
+            console.warn(`⚠️ 当前为降级模式，未真正调用第三方API，相似度: null`);
+          } else {
+            console.warn(`⚠️ API未返回相似度分数`);
+          }
+        }
+        
+        // 显示比对结果摘要
+        console.log('📋 比对结果摘要:');
+        console.log(`   - 人脸比对: ${res.faceVerified ? '✅ 通过' : '❌ 未通过'}`);
+        console.log(`   - 实名认证: ${res.realnameVerified ? '✅ 通过' : '❌ 未通过'}`);
+        console.log(`   - 综合结果: ${res.verified ? '✅ 认证成功' : '❌ 认证失败'}`);
 
         if (res.success && res.verified) {
-          // 认证成功，保存到本地和全局
+          // 认证成功，如果用户已登录，后端会自动更新User表
+          // 如果未登录，尝试调用API更新（需要登录）
+          const token = getToken();
+          
+          // 构建成功消息，包含相似度信息
+          let successMessage = '实名认证成功！';
+          if (res.similarity !== null && res.similarity !== undefined) {
+            successMessage += `\n\n人脸相似度: ${res.similarity}%`;
+            if (res.similarity >= 45) {
+              successMessage += '\n✅ 人脸比对通过（确认为同一人）';
+            } else {
+              successMessage += '\n⚠️ 相似度较低，请确保是本人操作';
+            }
+          }
+          if (res.faceVerified && res.realnameVerified) {
+            successMessage += '\n✅ 实名认证通过';
+          }
+          if (token) {
+            try {
+              console.log('📤 用户已登录，后端应已自动更新User表，再次确认更新...');
+              const { request } = await import('@/utils/request.js');
+              
+              // 调用后端API更新用户认证状态（双重保险）
+              const updateRes = await request({
+                url: '/auth/me',
+                method: 'PUT',
+                data: {
+                  realname: this.realname.trim(),
+                  idCard: id,
+                  authStatus: '已认证'
+                },
+                showLoading: false,
+                showError: false
+              });
+              
+              if (updateRes.success) {
+                console.log('✅ 后端用户认证状态已确认更新');
+              } else {
+                console.warn('⚠️ 后端更新确认失败，但后端认证接口应已更新:', updateRes.message);
+              }
+            } catch (updateError) {
+              console.warn('⚠️ 更新后端状态失败，但后端认证接口应已更新:', updateError.message);
+              // 即使更新失败，后端认证接口也应该已经更新了
+            }
+          } else {
+            console.log('ℹ️ 用户未登录，认证信息已保存到IdCardVerify表，登录后可在账号设置中查看');
+            uni.showModal({
+              title: '认证成功',
+              content: '实名认证已成功！\n\n提示：您当前未登录，认证信息已保存。登录后认证信息将自动关联到您的账户。',
+              showCancel: false,
+              confirmText: '我知道了',
+              confirmColor: '#4a90e2'
+            });
+          }
+          
+          // 保存到本地和全局
           const app = getApp();
           app.globalData = app.globalData || {};
           
@@ -785,6 +1172,14 @@ export default {
             }
           }
 
+          // 重新从后端获取最新用户信息，确保状态同步
+          try {
+            await this.fetchUserInfoFromBackend();
+            console.log('✅ 已重新同步后端用户信息');
+          } catch (syncError) {
+            console.warn('⚠️ 同步后端信息失败，使用本地数据:', syncError.message);
+          }
+
           // 更新页面状态
           this.realname = this.realname.trim();
           this.idCard = id;
@@ -801,11 +1196,27 @@ export default {
           
           console.log('🗑️ 已清空身份证图片和OCR结果');
           
+          // 使用上面构建好的 successMessage，这里只负责展示
+          const successTitle = '认证成功';
+          
           uni.showToast({ 
-            title: '认证成功', 
+            title: successTitle, 
             icon: 'success',
-            duration: 2000
+            duration: 3000
           });
+          
+          // 如果有相似度信息，显示详细提示
+          if (successMessage) {
+            setTimeout(() => {
+              uni.showModal({
+                title: '认证成功',
+                content: successMessage + '\n\n✅ 实名认证已通过',
+                showCancel: false,
+                confirmText: '我知道了',
+                confirmColor: '#4a90e2'
+              });
+            }, 500);
+          }
           // 不自动返回，让用户查看成功页面
         } else {
           // 认证失败，显示弹框警告
@@ -814,11 +1225,34 @@ export default {
           // 获取错误消息
           let errorMessage = res.message || '认证失败，请稍后重试';
           
-          // 根据不同的错误类型提供更友好的提示
-          if (errorMessage.includes('识别失败') || errorMessage.includes('不一致')) {
-            errorMessage = '身份证图片识别失败或与输入信息不一致\n\n请检查：\n1. 图片是否清晰\n2. 姓名和身份证号是否与图片一致\n3. 图片是否为身份证原件照片';
-          } else if (errorMessage.includes('实名认证失败')) {
-            errorMessage = '实名认证失败\n\n可能原因：\n1. 姓名与身份证号不匹配\n2. 身份证信息有误\n3. 网络连接问题';
+          // 根据人脸比对和实名认证的结果提供详细的错误提示
+          if (res.faceVerified !== undefined && res.realnameVerified !== undefined) {
+            let detailMessage = '';
+            if (res.similarity !== null && res.similarity !== undefined) {
+              detailMessage = `\n\n人脸相似度: ${res.similarity}%`;
+              if (res.similarity >= 45) {
+                detailMessage += '\n✅ 人脸比对通过（确认为同一人）';
+              } else if (res.similarity >= 40) {
+                detailMessage += '\n⚠️ 相似度较低（不确定是否为同一人）';
+              } else {
+                detailMessage += '\n❌ 相似度不足（可能不是同一人）';
+              }
+            }
+            
+            if (!res.faceVerified && !res.realnameVerified) {
+              errorMessage = '❌ 人脸比对：未通过\n❌ 实名认证：未通过' + detailMessage + '\n\n请确保：\n1. 是本人操作\n2. 姓名和身份证号正确\n3. 身份证照片清晰';
+            } else if (!res.faceVerified) {
+              errorMessage = '❌ 人脸比对：未通过\n✅ 实名认证：通过' + detailMessage + '\n\n请确保是本人操作，重新拍照';
+            } else {
+              errorMessage = '✅ 人脸比对：通过\n❌ 实名认证：未通过' + detailMessage + '\n\n姓名或身份证号可能不匹配，请检查输入信息';
+            }
+          } else {
+            // 根据不同的错误类型提供更友好的提示
+            if (errorMessage.includes('识别失败') || errorMessage.includes('不一致')) {
+              errorMessage = '身份证图片识别失败或与输入信息不一致\n\n请检查：\n1. 图片是否清晰\n2. 姓名和身份证号是否与图片一致\n3. 图片是否为身份证原件照片';
+            } else if (errorMessage.includes('实名认证失败')) {
+              errorMessage = '实名认证失败\n\n可能原因：\n1. 姓名与身份证号不匹配\n2. 身份证信息有误\n3. 网络连接问题';
+            }
           }
           
           // 显示弹框警告
@@ -841,18 +1275,24 @@ export default {
         // 错误处理
         console.error('❌ 认证失败:', error);
         console.error('错误详情:', error.message || error);
+        console.error('错误堆栈:', error.stack);
         this.authed = false;
         
         // 获取错误消息
         let errorMessage = error.message || error.errMsg || '认证失败，请稍后重试';
         
+        // 导入API_BASE_URL用于显示
+        const { API_BASE_URL } = await import('@/utils/config.js');
+        
         // 根据错误类型提供更详细的提示
         if (errorMessage.includes('timeout') || errorMessage.includes('超时')) {
-          errorMessage = '请求超时\n\n请检查：\n1. 网络连接是否正常\n2. 服务器是否正常运行\n3. 稍后重试';
+          errorMessage = `请求超时\n\n请检查：\n1. 后端服务是否正常运行\n   地址：${API_BASE_URL}\n2. 网络连接是否正常\n3. 服务器响应是否过慢\n\n提示：请确保后端服务已启动（npm run dev）`;
         } else if (errorMessage.includes('fail') || errorMessage.includes('失败')) {
-          errorMessage = '网络请求失败\n\n请检查：\n1. 网络连接是否正常\n2. 后端服务是否启动\n3. 接口地址是否正确';
+          errorMessage = `网络请求失败\n\n请检查：\n1. 后端服务是否启动\n   地址：${API_BASE_URL}\n2. 网络连接是否正常\n3. 接口地址是否正确\n4. 是否有CORS跨域问题\n\n提示：\n- H5环境：确保后端运行在 http://localhost:3000\n- 检查浏览器控制台是否有CORS错误`;
         } else if (errorMessage.includes('上传')) {
           errorMessage = '图片上传失败\n\n请检查：\n1. 图片格式是否正确\n2. 图片大小是否超过限制\n3. 网络连接是否正常';
+        } else if (errorMessage.includes('不存在') || errorMessage.includes('不存在')) {
+          errorMessage = '图片不存在\n\n可能原因：\n1. 图片上传失败\n2. 图片ID无效\n3. 请重新上传身份证照片';
         }
         
         // 显示弹框警告
@@ -873,12 +1313,12 @@ export default {
         console.log('🏁 认证流程结束');
       }
     },
-    changeRealname() {
+    async changeRealname() {
       // 变更实名 - 清除认证状态，重新认证
       uni.showModal({
         title: '变更实名',
         content: '确定要变更实名信息吗？变更后需要重新认证。',
-        success: (res) => {
+        success: async (res) => {
           if (res.confirm) {
             this.authed = false;
             this.realname = '';
@@ -890,22 +1330,47 @@ export default {
             const app = getApp();
             const profile = app.globalData.userProfile || {};
             profile.authStatus = '未认证';
+            profile.realname = '';
+            profile.idCard = '';
             app.globalData.userProfile = profile;
             try {
               uni.setStorageSync('userProfile', profile);
             } catch (e) {
               console.error('保存用户信息失败:', e);
+            }
+            
+            // 同步更新后端数据库
+            try {
+              const token = uni.getStorageSync('token');
+              if (token) {
+                console.log('📤 同步更新后端认证状态为未认证...');
+                const { request } = await import('@/utils/request.js');
+                await request({
+                  url: '/auth/me',
+                  method: 'PUT',
+                  data: {
+                    realname: '',
+                    idCard: '',
+                    authStatus: '未认证'
+                  },
+                  showLoading: false,
+                  showError: false
+                });
+                console.log('✅ 后端认证状态已更新为未认证');
+              }
+            } catch (updateError) {
+              console.warn('⚠️ 更新后端状态失败:', updateError.message);
             }
           }
         }
       });
     },
-    updateRealname() {
+    async updateRealname() {
       // 更新实名 - 清除认证状态，重新认证
       uni.showModal({
         title: '更新实名',
         content: '确定要更新实名信息吗？更新后需要重新认证。',
-        success: (res) => {
+        success: async (res) => {
           if (res.confirm) {
             this.authed = false;
             this.realname = '';
@@ -917,16 +1382,934 @@ export default {
             const app = getApp();
             const profile = app.globalData.userProfile || {};
             profile.authStatus = '未认证';
+            profile.realname = '';
+            profile.idCard = '';
             app.globalData.userProfile = profile;
             try {
               uni.setStorageSync('userProfile', profile);
             } catch (e) {
               console.error('保存用户信息失败:', e);
             }
+            
+            // 同步更新后端数据库
+            try {
+              const token = uni.getStorageSync('token');
+              if (token) {
+                console.log('📤 同步更新后端认证状态为未认证...');
+                const { request } = await import('@/utils/request.js');
+                await request({
+                  url: '/auth/me',
+                  method: 'PUT',
+                  data: {
+                    realname: '',
+                    idCard: '',
+                    authStatus: '未认证'
+                  },
+                  showLoading: false,
+                  showError: false
+                });
+                console.log('✅ 后端认证状态已更新为未认证');
+              }
+            } catch (updateError) {
+              console.warn('⚠️ 更新后端状态失败:', updateError.message);
+            }
           }
         }
       });
-    }
+    },
+    
+    /**
+     * 打开摄像头进行人脸比对
+     * @returns {Promise<String>} 返回拍摄的照片路径
+     */
+    openCameraForFaceVerify() {
+      return new Promise((resolve, reject) => {
+        // #ifdef H5
+        // 检查浏览器是否支持getUserMedia
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          console.warn('⚠️ 浏览器不支持getUserMedia，降级使用文件选择器');
+          this.openCameraFallback(resolve, reject);
+          return;
+        }
+        
+        // 检查是否在HTTPS或localhost环境
+        if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+          console.warn('⚠️ 非安全环境，getUserMedia可能无法使用');
+          uni.showModal({
+            title: '提示',
+            content: '摄像头功能需要在HTTPS环境或localhost下使用，是否使用文件选择器？',
+            confirmText: '使用文件选择器',
+            cancelText: '取消',
+            success: (res) => {
+              if (res.confirm) {
+                this.openCameraFallback(resolve, reject);
+              } else {
+                reject(new Error('用户取消'));
+              }
+            }
+          });
+          return;
+        }
+        
+        this.showCameraModal = true;
+        this.cameraResolve = resolve;
+        this.cameraReject = reject;
+        
+        // 等待DOM完全渲染后再初始化摄像头
+        this.$nextTick(() => {
+          setTimeout(() => {
+            this.initCamera().catch(err => {
+              console.error('摄像头初始化失败:', err);
+              // 如果初始化失败，尝试使用文件选择器作为后备
+              if (err.message && !err.message.includes('用户取消')) {
+                uni.showModal({
+                  title: '摄像头初始化失败',
+                  content: '无法访问摄像头，是否使用文件选择器选择照片？',
+                  confirmText: '使用文件选择器',
+                  cancelText: '取消',
+                  success: (modalRes) => {
+                    if (modalRes.confirm) {
+                      this.closeCamera();
+                      this.openCameraFallback(resolve, reject);
+                    } else {
+                      this.closeCamera();
+                      reject(new Error('用户取消'));
+                    }
+                  }
+                });
+              }
+            });
+          }, 300); // 增加等待时间，确保DOM完全渲染
+        });
+        // #endif
+        
+        // #ifndef H5
+        // APP和小程序环境使用uni.chooseImage
+        console.log('📸 APP/小程序环境，使用uni.chooseImage调用摄像头...');
+        uni.chooseImage({
+          count: 1,
+          sourceType: ['camera'], // 只允许从摄像头拍摄
+          camera: 'front', // 使用前置摄像头（人脸）
+          success: (res) => {
+            const tempFilePath = res.tempFilePaths[0];
+            console.log('✅ 拍摄成功，照片路径:', tempFilePath);
+            resolve(tempFilePath);
+          },
+          fail: (err) => {
+            console.error('❌ 调用摄像头失败:', err);
+            if (err.errMsg && err.errMsg.includes('cancel')) {
+              reject(new Error('用户取消'));
+            } else {
+              // 如果摄像头调用失败，尝试使用相册选择
+              uni.showModal({
+                title: '摄像头调用失败',
+                content: '无法调用摄像头，是否从相册选择照片？',
+                confirmText: '从相册选择',
+                cancelText: '取消',
+                success: (retryRes) => {
+                  if (retryRes.confirm) {
+                    uni.chooseImage({
+                      count: 1,
+                      sourceType: ['album'],
+                      success: (albumRes) => {
+                        const tempFilePath = albumRes.tempFilePaths[0];
+                        console.log('✅ 从相册选择成功，照片路径:', tempFilePath);
+                        resolve(tempFilePath);
+                      },
+                      fail: (albumErr) => {
+                        console.error('❌ 从相册选择失败:', albumErr);
+                        reject(new Error('选择照片失败: ' + (albumErr.errMsg || '未知错误')));
+                      }
+                    });
+                  } else {
+                    reject(new Error('用户取消'));
+                  }
+                }
+              });
+            }
+          }
+        });
+        // #endif
+      });
+    },
+    
+    /**
+     * 初始化摄像头 (H5环境) - 使用Canvas显示，避免video播放问题
+     */
+    // #ifdef H5
+    async initCamera() {
+      try {
+        // 等待DOM完全渲染
+        await this.$nextTick();
+        await new Promise(resolve => setTimeout(resolve, 200));
+        
+        // 查找容器元素
+        let container = document.getElementById('camera-canvas-container');
+        
+        if (!container) {
+          console.error('❌ 找不到Canvas容器');
+          throw new Error('找不到Canvas容器，请刷新页面重试');
+        }
+        
+        // 尝试获取video元素，如果不存在或不是原生元素，则创建新的
+        let video = document.getElementById('camera-video');
+        
+        // 检查是否是原生HTMLVideoElement
+        if (!video || !(video instanceof HTMLVideoElement)) {
+          console.log('⚠️ 未找到原生Video元素或不是HTMLVideoElement，创建新的原生video元素');
+          
+          // 移除旧的video元素（如果是uni-app组件）
+          if (video && video.parentNode) {
+            video.parentNode.removeChild(video);
+          }
+          
+          // 创建原生video元素
+          video = document.createElement('video');
+          video.id = 'camera-video-native';
+          video.style.display = 'none';
+          video.style.width = '1px';
+          video.style.height = '1px';
+          video.style.position = 'absolute';
+          video.style.opacity = '0';
+          video.style.pointerEvents = 'none';
+          
+          // 添加到body或container中（隐藏）
+          document.body.appendChild(video);
+          console.log('✅ 已创建原生Video元素');
+        } else {
+          console.log('✅ 找到原生Video元素');
+        }
+        
+        console.log('✅ 找到容器和Video元素，开始初始化摄像头...');
+        
+        // 清理旧的canvas
+        const oldCanvas = document.getElementById('camera-canvas-native');
+        if (oldCanvas && oldCanvas.parentNode) {
+          oldCanvas.parentNode.removeChild(oldCanvas);
+        }
+        
+        // 创建新的canvas元素
+        const canvas = document.createElement('canvas');
+        canvas.id = 'camera-canvas-native';
+        canvas.className = 'camera-canvas';
+        canvas.style.width = '100%';
+        canvas.style.height = '100%';
+        canvas.style.display = 'block';
+        
+        // 等待容器尺寸稳定
+        await new Promise(resolve => setTimeout(resolve, 100));
+        
+        // 设置canvas尺寸 - 确保与容器完全一致
+        // 使用offsetWidth和offsetHeight获取实际渲染尺寸（包括边框）
+        let containerWidth = container.offsetWidth || container.clientWidth || 640;
+        let containerHeight = container.offsetHeight || container.clientHeight || 480;
+        
+        // 如果容器尺寸为0，使用默认值或等待
+        if (containerWidth === 0 || containerHeight === 0) {
+          console.warn('⚠️ 容器尺寸为0，使用默认值');
+          containerWidth = 640;
+          containerHeight = 480;
+        }
+        
+        // 设置Canvas的实际像素尺寸（与CSS尺寸一致）
+        canvas.width = containerWidth;
+        canvas.height = containerHeight;
+        
+        // 确保Canvas的CSS尺寸与容器一致（100%填充）
+        canvas.style.width = '100%';
+        canvas.style.height = '100%';
+        
+        container.appendChild(canvas);
+        console.log('✅ 已创建Canvas元素，尺寸:', canvas.width, 'x', canvas.height, '，容器尺寸:', containerWidth, 'x', containerHeight);
+        
+        // 添加窗口大小变化监听，动态调整Canvas尺寸
+        if (typeof ResizeObserver !== 'undefined') {
+          const resizeObserver = new ResizeObserver(entries => {
+            for (const entry of entries) {
+              const { width, height } = entry.contentRect;
+              if (width > 0 && height > 0 && canvas) {
+                canvas.width = width;
+                canvas.height = height;
+                console.log('🔄 Canvas尺寸已更新:', width, 'x', height);
+              }
+            }
+          });
+          resizeObserver.observe(container);
+          this.cameraResizeObserver = resizeObserver;
+        }
+        
+        // 获取Canvas上下文
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          throw new Error('无法获取Canvas 2D上下文');
+        }
+        
+        // 先绘制黑色背景
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        this.cameraCanvas = canvas;
+        this.cameraCanvasCtx = ctx;
+        
+        // 确保video是原生HTMLVideoElement
+        if (!(video instanceof HTMLVideoElement)) {
+          throw new Error('Video元素不是原生HTMLVideoElement，无法使用MediaStream');
+        }
+        
+        // 配置video元素 - 确保所有属性都正确设置
+        video.setAttribute('playsinline', 'true');
+        video.setAttribute('webkit-playsinline', 'true');
+        video.setAttribute('x5-playsinline', 'true');
+        video.setAttribute('muted', 'true');
+        video.setAttribute('autoplay', 'true');
+        
+        // 设置JavaScript属性（这些属性必须在设置srcObject之前设置）
+        video.muted = true;
+        video.playsInline = true;
+        video.autoplay = true;
+        video.controls = false;
+        video.preload = 'none'; // 对于MediaStream，不需要预加载
+        
+        // 隐藏video元素（我们只用它来获取流，显示在Canvas上）
+        video.style.display = 'none';
+        video.style.width = '1px';
+        video.style.height = '1px';
+        video.style.position = 'absolute';
+        video.style.opacity = '0';
+        video.style.pointerEvents = 'none';
+        video.style.zIndex = '-1';
+        
+        // 清除旧的srcObject和src（必须在设置新流之前清除）
+        if (video.srcObject) {
+          const oldStream = video.srcObject;
+          if (oldStream instanceof MediaStream) {
+            oldStream.getTracks().forEach(track => {
+              track.stop();
+              console.log('🗑️ 已停止旧的视频轨道');
+            });
+          }
+          video.srcObject = null;
+        }
+        
+        // 清除旧的src（如果有）
+        if (video.src) {
+          video.src = '';
+          video.removeAttribute('src');
+        }
+        
+        // 注意：对于MediaStream，不需要调用video.load()
+        // load()方法只用于加载视频文件（<video src="...">），不适用于MediaStream（video.srcObject = stream）
+        
+        this.cameraVideo = video;
+        console.log('✅ Video元素已配置完成，类型:', video.constructor.name, '，是否为HTMLVideoElement:', video instanceof HTMLVideoElement);
+        
+        // 请求摄像头权限
+        console.log('📹 正在请求摄像头权限...');
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: 'user',
+            width: { ideal: 1280, min: 640 },
+            height: { ideal: 720, min: 480 }
+          },
+          audio: false
+        });
+        
+        console.log('✅ 获取到摄像头流:', stream);
+        console.log('📊 视频轨道:', stream.getVideoTracks()[0]?.getSettings());
+        
+        // 保存stream
+        this.cameraStream = stream;
+        
+        // 设置video的srcObject
+        video.srcObject = stream;
+        
+        // 强制播放视频（对于MediaStream，这是必需的）
+        try {
+          await video.play();
+          console.log('✅ 视频播放已启动');
+        } catch (playError) {
+          console.warn('⚠️ play()调用失败，但继续:', playError);
+          // 即使play失败，也继续，因为某些浏览器会自动播放
+        }
+        
+        // 对于MediaStream，loadedmetadata事件可能不会触发
+        // 使用轮询方式检查视频尺寸，这是最可靠的方法
+        await new Promise((resolve, reject) => {
+          let checkCount = 0;
+          const maxChecks = 100; // 最多检查100次（约5秒）
+          const checkInterval = 50; // 每50ms检查一次
+          
+          const checkVideoReady = () => {
+            checkCount++;
+            
+            // 检查视频尺寸
+            if (video.videoWidth > 0 && video.videoHeight > 0) {
+              console.log('✅ 视频流已就绪，尺寸:', video.videoWidth, 'x', video.videoHeight);
+              console.log('📊 视频状态:', {
+                readyState: video.readyState,
+                paused: video.paused,
+                ended: video.ended,
+                currentTime: video.currentTime
+              });
+              
+              // 确保视频正在播放
+              if (video.paused) {
+                video.play().catch(err => {
+                  console.warn('⚠️ 重新播放失败:', err);
+                });
+              }
+              
+              // 启动Canvas绘制
+              this.startDrawingToCanvas();
+              resolve();
+              return;
+            }
+            
+            // 如果还没准备好，继续检查
+            if (checkCount < maxChecks) {
+              setTimeout(checkVideoReady, checkInterval);
+            } else {
+              // 超时了，检查stream是否还在
+              if (stream && stream.active) {
+                const tracks = stream.getVideoTracks();
+                if (tracks.length > 0 && tracks[0].readyState === 'live') {
+                  console.warn('⚠️ 视频尺寸未就绪，但stream是活跃的，尝试强制绘制');
+                  // 即使尺寸为0，也尝试绘制（某些情况下可能有效）
+                  this.startDrawingToCanvas();
+                  resolve();
+                } else {
+                  console.error('❌ 视频流未就绪，stream状态:', {
+                    active: stream.active,
+                    tracks: tracks.length,
+                    trackState: tracks[0]?.readyState
+                  });
+                  reject(new Error('视频流加载超时，请检查摄像头是否正常工作'));
+                }
+              } else {
+                console.error('❌ 视频流已断开');
+                reject(new Error('视频流已断开，请重试'));
+              }
+            }
+          };
+          
+          // 添加事件监听器作为辅助（虽然可能不会触发）
+          const onLoadedMetadata = () => {
+            console.log('✅ loadedmetadata事件触发，尺寸:', video.videoWidth, 'x', video.videoHeight);
+            if (video.videoWidth > 0 && video.videoHeight > 0) {
+              checkVideoReady();
+            }
+          };
+          
+          const onCanPlay = () => {
+            console.log('✅ canplay事件触发');
+            if (video.videoWidth > 0 && video.videoHeight > 0) {
+              checkVideoReady();
+            }
+          };
+          
+          const onError = (err) => {
+            console.error('❌ 视频元素错误:', err, video.error);
+            video.removeEventListener('loadedmetadata', onLoadedMetadata);
+            video.removeEventListener('canplay', onCanPlay);
+            video.removeEventListener('error', onError);
+            reject(new Error('视频元素错误: ' + (video.error?.message || err.message || '未知错误')));
+          };
+          
+          video.addEventListener('loadedmetadata', onLoadedMetadata, { once: true });
+          video.addEventListener('canplay', onCanPlay, { once: true });
+          video.addEventListener('error', onError, { once: true });
+          
+          // 立即开始检查
+          setTimeout(checkVideoReady, 100);
+        });
+        
+        console.log('✅ 摄像头初始化完成');
+        
+      } catch (error) {
+        console.error('❌ 初始化摄像头失败:', error);
+        let errorMessage = '无法访问摄像头';
+        
+        if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
+          errorMessage = '摄像头权限被拒绝，请在浏览器设置中允许访问摄像头';
+        } else if (error.name === 'NotFoundError' || error.name === 'DevicesNotFoundError') {
+          errorMessage = '未找到摄像头设备，请检查摄像头是否已连接';
+        } else if (error.name === 'NotSupportedError') {
+          errorMessage = '浏览器不支持摄像头功能，请使用Chrome、Edge或Firefox浏览器';
+        } else if (error.name === 'NotReadableError' || error.name === 'TrackStartError') {
+          errorMessage = '摄像头被其他应用占用，请关闭其他使用摄像头的应用后重试';
+        } else if (error.message && error.message.includes('超时')) {
+          errorMessage = '摄像头初始化超时，请检查摄像头是否正常工作';
+        } else {
+          errorMessage = '无法访问摄像头: ' + (error.message || '未知错误');
+        }
+        
+        uni.showToast({
+          title: errorMessage,
+          icon: 'none',
+          duration: 4000
+        });
+        
+        // 先保存 reject，避免 closeCamera() 清除它
+        const reject = this.cameraReject;
+        // 关闭摄像头（传入 false 表示不是用户主动取消，而是初始化失败）
+        this.closeCamera(false);
+        // 使用保存的 reject 来返回错误
+        if (reject) {
+          reject(new Error(errorMessage));
+        }
+      }
+    },
+    
+    /**
+     * 开始将视频流绘制到Canvas
+     */
+    startDrawingToCanvas() {
+      if (!this.cameraCanvas || !this.cameraCanvasCtx || !this.cameraVideo) {
+        console.error('❌ Canvas或Video未初始化');
+        return;
+      }
+      
+      // 停止之前的绘制循环
+      if (this.cameraAnimationFrame) {
+        cancelAnimationFrame(this.cameraAnimationFrame);
+        this.cameraAnimationFrame = null;
+      }
+      
+      const canvas = this.cameraCanvas;
+      const ctx = this.cameraCanvasCtx;
+      const video = this.cameraVideo;
+      
+      let frameCount = 0;
+      let lastVideoWidth = 0;
+      let lastVideoHeight = 0;
+      const maxWaitFrames = 120; // 最多等待120帧（约2秒）
+      
+      const draw = () => {
+        // 检查stream是否还存在
+        if (!this.cameraStream || !this.cameraStream.active) {
+          // 只在首次检测到断开时输出日志
+          if (frameCount === 0 || frameCount % 300 === 0) {
+            console.warn('⚠️ 摄像头流已断开，停止绘制');
+          }
+          if (this.cameraAnimationFrame) {
+            cancelAnimationFrame(this.cameraAnimationFrame);
+            this.cameraAnimationFrame = null;
+          }
+          return;
+        }
+        
+        // 检查视频尺寸
+        const currentWidth = video.videoWidth || 0;
+        const currentHeight = video.videoHeight || 0;
+        
+        // 如果尺寸变化了，记录日志
+        if (currentWidth !== lastVideoWidth || currentHeight !== lastVideoHeight) {
+          if (currentWidth > 0 && currentHeight > 0) {
+            console.log('✅ 检测到视频尺寸:', currentWidth, 'x', currentHeight);
+            lastVideoWidth = currentWidth;
+            lastVideoHeight = currentHeight;
+          }
+        }
+        
+        // 等待视频流准备好
+        if (!currentWidth || !currentHeight) {
+          frameCount++;
+          if (frameCount < maxWaitFrames) {
+            // 继续等待
+            this.cameraAnimationFrame = requestAnimationFrame(draw);
+          } else if (frameCount === maxWaitFrames) {
+            // 超时了，但尝试强制绘制（某些情况下可能有效）
+            console.warn('⚠️ 视频尺寸未就绪，但尝试强制绘制');
+            this.cameraAnimationFrame = requestAnimationFrame(draw);
+          } else {
+            // 已经尝试过了，停止
+            console.error('❌ 视频流未就绪，停止绘制');
+            if (this.cameraAnimationFrame) {
+              cancelAnimationFrame(this.cameraAnimationFrame);
+              this.cameraAnimationFrame = null;
+            }
+            return;
+          }
+          return;
+        }
+        
+        // 视频流已准备好，开始绘制（只在第一次输出日志）
+        if (frameCount === 0) {
+          console.log('✅ 开始绘制视频流，尺寸:', currentWidth, 'x', currentHeight);
+        }
+        
+        try {
+          // 重新获取Canvas实际尺寸（可能已变化）
+          const canvasWidth = canvas.width;
+          const canvasHeight = canvas.height;
+          
+          // 验证Canvas尺寸
+          if (canvasWidth <= 0 || canvasHeight <= 0) {
+            console.error('❌ Canvas尺寸无效:', canvasWidth, 'x', canvasHeight);
+            this.cameraAnimationFrame = requestAnimationFrame(draw);
+            return;
+          }
+          
+          // 计算绘制尺寸（填充整个Canvas，保持宽高比）
+          const videoAspect = currentWidth / currentHeight;
+          const canvasAspect = canvasWidth / canvasHeight;
+          
+          let drawWidth, drawHeight, drawX, drawY;
+          
+          // 使用cover模式：填充整个Canvas，可能会裁剪部分内容
+          if (videoAspect > canvasAspect) {
+            // 视频更宽，以宽度为准（填充宽度）
+            drawWidth = canvasWidth;
+            drawHeight = drawWidth / videoAspect;
+            drawX = 0;
+            drawY = (canvasHeight - drawHeight) / 2;
+          } else {
+            // 视频更高，以高度为准（填充高度）
+            drawHeight = canvasHeight;
+            drawWidth = drawHeight * videoAspect;
+            drawX = (canvasWidth - drawWidth) / 2;
+            drawY = 0;
+          }
+          
+          // 清除画布（黑色背景）
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+          
+          // 绘制视频（使用镜像翻转）
+          try {
+            // 保存上下文状态
+            ctx.save();
+            
+            // 设置镜像翻转：将坐标系原点移到Canvas右边缘，然后水平翻转
+            ctx.translate(canvasWidth, 0);
+            ctx.scale(-1, 1);
+            
+            // 在翻转后的坐标系中绘制视频
+            // 翻转后坐标系：原点在右上角，x轴向左
+            // 要在翻转后的坐标系中绘制一个矩形，其左上角在原坐标系的(drawX, drawY)
+            // 在翻转后的坐标系中，这个矩形的左上角x坐标应该是 canvasWidth - drawX - drawWidth
+            // 但因为坐标系已翻转（scale(-1,1)），所以x坐标需要取反，即 -(canvasWidth - drawX - drawWidth) = -canvasWidth + drawX + drawWidth
+            // 简化：drawX + drawWidth - canvasWidth
+            const flippedX = drawX + drawWidth - canvasWidth;
+            
+            ctx.drawImage(
+              video,
+              0, 0, currentWidth, currentHeight,  // 源图像区域（完整视频）
+              flippedX, drawY, drawWidth, drawHeight  // 目标区域（翻转后坐标系）
+            );
+            
+            // 恢复上下文状态
+            ctx.restore();
+            
+            // 只在首次绘制或每300帧（约5秒）输出一次调试信息，减少日志量
+            if (frameCount === 0 || frameCount % 300 === 0) {
+              console.log('🎨 绘制视频 - Canvas:', canvasWidth, 'x', canvasHeight, 
+                         'Video:', currentWidth, 'x', currentHeight,
+                         'Draw区域:', drawWidth.toFixed(0), 'x', drawHeight.toFixed(0));
+            }
+            
+          } catch (drawError) {
+            console.error('❌ 镜像绘制失败:', drawError, '，尝试正常绘制');
+            // 如果镜像绘制失败，使用正常绘制（不翻转）
+            try {
+              ctx.drawImage(
+                video,
+                0, 0, currentWidth, currentHeight,  // 源图像区域
+                drawX, drawY, drawWidth, drawHeight  // 目标区域
+              );
+              // 只在首次或每300帧输出一次
+              if (frameCount === 0 || frameCount % 300 === 0) {
+                console.log('🎨 正常绘制 - Canvas:', canvasWidth, 'x', canvasHeight, 
+                           'Video:', currentWidth, 'x', currentHeight);
+              }
+            } catch (normalDrawError) {
+              console.error('❌ 正常绘制也失败:', normalDrawError);
+              // 最后的兜底方案：直接拉伸填充整个Canvas（不保持宽高比）
+              try {
+                ctx.drawImage(video, 0, 0, canvasWidth, canvasHeight);
+                // 只在首次输出一次警告
+                if (frameCount === 0) {
+                  console.warn('⚠️ 使用兜底绘制方案（拉伸填充）');
+                }
+              } catch (fallbackError) {
+                console.error('❌ 所有绘制方案都失败:', fallbackError);
+              }
+            }
+          }
+          
+        } catch (error) {
+          console.error('❌ 绘制Canvas失败:', error);
+          // 绘制失败时继续尝试（可能是临时问题）
+        }
+        
+        // 继续下一帧
+        if (this.cameraStream && this.cameraStream.active) {
+          this.cameraAnimationFrame = requestAnimationFrame(draw);
+        } else {
+          // stream已断开，停止绘制
+          if (this.cameraAnimationFrame) {
+            cancelAnimationFrame(this.cameraAnimationFrame);
+            this.cameraAnimationFrame = null;
+          }
+        }
+      };
+      
+      // 开始绘制循环
+      draw();
+      console.log('✅ 已启动Canvas绘制循环');
+    },
+    
+    /**
+     * 拍照 - 直接从Canvas捕获
+     */
+    capturePhoto() {
+      if (!this.cameraCanvas || !this.cameraCanvasCtx || !this.cameraVideo || !this.cameraStream) {
+        console.error('❌ 摄像头未初始化');
+        uni.showToast({
+          title: '摄像头未准备好，请稍候',
+          icon: 'none'
+        });
+        return;
+      }
+      
+      // 防止重复点击
+      if (this.isCapturing) {
+        console.log('⚠️ 正在拍照中，请稍候...');
+        return;
+      }
+      
+      // 检查视频是否准备好
+      if (!this.cameraVideo.videoWidth || !this.cameraVideo.videoHeight) {
+        console.warn('⚠️ 视频尚未准备好，等待中...');
+        uni.showToast({
+          title: '正在准备摄像头，请稍候',
+          icon: 'none',
+          duration: 1500
+        });
+        return;
+      }
+      
+      try {
+        // 设置拍照状态
+        this.isCapturing = true;
+        
+        // 显示拍照闪光效果
+        setTimeout(() => {
+          this.isCapturing = false;
+        }, 300);
+        
+        // 创建新的canvas用于拍照（使用原始视频尺寸，确保清晰）
+        const captureCanvas = document.createElement('canvas');
+        const videoWidth = this.cameraVideo.videoWidth;
+        const videoHeight = this.cameraVideo.videoHeight;
+        captureCanvas.width = videoWidth;
+        captureCanvas.height = videoHeight;
+        const captureCtx = captureCanvas.getContext('2d');
+        
+        // 从video直接绘制到captureCanvas（不镜像，保持真实方向用于人脸比对）
+        captureCtx.drawImage(this.cameraVideo, 0, 0, videoWidth, videoHeight);
+        
+        // 转换为blob
+        captureCanvas.toBlob((blob) => {
+          if (!blob) {
+            console.error('❌ 转换照片失败');
+            uni.showToast({
+              title: '拍照失败，请重试',
+              icon: 'none'
+            });
+            this.isCapturing = false;
+            return;
+          }
+          
+          // 检查照片大小
+          if (blob.size < 1000) {
+            console.error('❌ 照片文件过小，可能拍摄失败');
+            uni.showToast({
+              title: '照片质量不足，请重试',
+              icon: 'none'
+            });
+            this.isCapturing = false;
+            return;
+          }
+          
+          // 创建File对象
+          const file = new File([blob], `face_${Date.now()}.jpg`, { type: 'image/jpeg' });
+          const blobUrl = URL.createObjectURL(file);
+          
+          console.log('✅ 拍照成功，照片URL:', blobUrl, '文件大小:', blob.size, 'bytes');
+          console.log('📋 照片尺寸:', videoWidth, 'x', videoHeight);
+          
+          // 保存File对象
+          this.faceImageFile = file;
+          
+          // 显示拍照成功提示
+          uni.showToast({
+            title: '拍照成功',
+            icon: 'success',
+            duration: 1000
+          });
+          
+          // 延迟关闭摄像头
+          setTimeout(() => {
+            // 先保存 resolve，避免 closeCamera() 清除它
+            const resolve = this.cameraResolve;
+            
+            // 关闭摄像头（传入 false 表示不是用户主动取消，而是拍照成功）
+            this.closeCamera(false);
+            
+            // 使用保存的 resolve 来返回结果
+            if (resolve) {
+              resolve(blobUrl);
+            }
+          }, 800);
+          
+        }, 'image/jpeg', 0.92); // 高质量
+        
+      } catch (error) {
+        this.isCapturing = false;
+        console.error('❌ 拍照失败:', error);
+        uni.showToast({
+          title: '拍照失败: ' + (error.message || '未知错误'),
+          icon: 'none',
+          duration: 2000
+        });
+      }
+    },
+    
+    /**
+     * 关闭摄像头
+     * @param {Boolean} isUserCancel - 是否是用户主动取消（默认true）
+     */
+    closeCamera(isUserCancel = true) {
+      // 停止Canvas绘制循环
+      if (this.cameraAnimationFrame) {
+        cancelAnimationFrame(this.cameraAnimationFrame);
+        this.cameraAnimationFrame = null;
+      }
+      
+      // 停止摄像头流
+      if (this.cameraStream) {
+        this.cameraStream.getTracks().forEach(track => {
+          track.stop();
+          console.log('🗑️ 已停止视频轨道');
+        });
+        this.cameraStream = null;
+      }
+      
+      // 清理video元素
+      if (this.cameraVideo) {
+        // 清除srcObject
+        if (this.cameraVideo.srcObject) {
+          this.cameraVideo.srcObject = null;
+        }
+        // 清除src
+        if (this.cameraVideo.src) {
+          this.cameraVideo.src = '';
+        }
+        // 暂停播放
+        try {
+          this.cameraVideo.pause();
+        } catch (e) {
+          // 忽略暂停错误
+        }
+        
+        // 如果是动态创建的原生video元素，移除它
+        if (this.cameraVideo.id === 'camera-video-native' && this.cameraVideo.parentNode) {
+          this.cameraVideo.parentNode.removeChild(this.cameraVideo);
+          console.log('🗑️ 已移除动态创建的原生Video元素');
+        }
+        
+        this.cameraVideo = null;
+      }
+      
+      // 清理Canvas
+      if (this.cameraCanvasCtx && this.cameraCanvas) {
+        try {
+          this.cameraCanvasCtx.fillStyle = '#000';
+          this.cameraCanvasCtx.fillRect(0, 0, this.cameraCanvas.width, this.cameraCanvas.height);
+        } catch (e) {
+          // 忽略绘制错误
+        }
+      }
+      
+      if (this.cameraCanvas && this.cameraCanvas.parentNode) {
+        this.cameraCanvas.parentNode.removeChild(this.cameraCanvas);
+        console.log('🗑️ 已移除Canvas元素');
+      }
+      
+      this.cameraCanvas = null;
+      this.cameraCanvasCtx = null;
+      
+      // 清理ResizeObserver
+      if (this.cameraResizeObserver) {
+        this.cameraResizeObserver.disconnect();
+        this.cameraResizeObserver = null;
+        console.log('🗑️ 已清理ResizeObserver');
+      }
+      
+      this.showCameraModal = false;
+      this.isCapturing = false;
+      
+      this.cameraVideo = null;
+      this.cameraCanvas = null;
+      this.cameraCanvasCtx = null;
+      
+      // 只有在用户主动取消时才触发 reject
+      if (isUserCancel && this.cameraReject) {
+        this.cameraReject(new Error('用户取消'));
+        this.cameraReject = null;
+        this.cameraResolve = null;
+      }
+    },
+    
+    /**
+     * 降级方案：使用文件选择器
+     */
+    openCameraFallback(resolve, reject) {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.capture = 'user';
+      input.style.display = 'none';
+      
+      input.onchange = (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) {
+          reject(new Error('用户取消'));
+          setTimeout(() => {
+            if (input.parentNode) {
+              document.body.removeChild(input);
+            }
+          }, 100);
+          return;
+        }
+        
+        const blobUrl = URL.createObjectURL(file);
+        console.log('✅ 从文件选择器获取照片:', blobUrl);
+        this.faceImageFile = file;
+        
+        setTimeout(() => {
+          if (input.parentNode) {
+            document.body.removeChild(input);
+          }
+        }, 100);
+        
+        resolve(blobUrl);
+      };
+      
+      input.oncancel = () => {
+        reject(new Error('用户取消'));
+        setTimeout(() => {
+          if (input.parentNode) {
+            document.body.removeChild(input);
+          }
+        }, 100);
+      };
+      
+      document.body.appendChild(input);
+      input.click();
+    },
+    // #endif
   }
 };
 </script>
@@ -1266,5 +2649,203 @@ export default {
   color: #ff9800;
   font-weight: 500;
 }
+
+/* 摄像头模态框样式 (H5环境) */
+/* #ifdef H5 */
+.camera-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.9);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.camera-container {
+  width: 90%;
+  max-width: 500px;
+  background: #fff;
+  border-radius: 20px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.camera-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px;
+  background: #fff;
+  border-bottom: 1px solid #e5e5e5;
+}
+
+.camera-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #333;
+}
+
+.camera-close {
+  font-size: 28px;
+  color: #999;
+  cursor: pointer;
+  line-height: 1;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  transition: background 0.2s;
+}
+
+.camera-close:hover {
+  background: #f5f5f5;
+}
+
+.camera-content {
+  position: relative;
+  width: 100%;
+  background: #000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.camera-canvas-container {
+  width: 100%;
+  max-height: 60vh;
+  min-height: 300px;
+  background: #000;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.camera-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+
+.camera-loading {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 15px 25px;
+  background: rgba(0, 0, 0, 0.8);
+  color: #fff;
+  text-align: center;
+  font-size: 14px;
+  border-radius: 8px;
+  z-index: 10;
+}
+
+.camera-tips {
+  padding: 15px;
+  background: rgba(0, 0, 0, 0.7);
+  color: #fff;
+  text-align: center;
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.camera-tips-main {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.camera-tips-sub {
+  font-size: 12px;
+  color: #ffd700;
+  opacity: 0.9;
+}
+
+.camera-flash {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(255, 255, 255, 0.9);
+  z-index: 5;
+  animation: flash 0.3s ease-out;
+  pointer-events: none;
+}
+
+@keyframes flash {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.camera-canvas.camera-capturing {
+  filter: brightness(1.2);
+  transition: filter 0.1s;
+}
+
+.camera-actions {
+  display: flex;
+  padding: 20px;
+  gap: 15px;
+  background: #fff;
+}
+
+.camera-btn {
+  flex: 1;
+  height: 50px;
+  line-height: 50px;
+  text-align: center;
+  border-radius: 25px;
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.camera-btn-cancel {
+  background: #f5f5f5;
+  color: #666;
+}
+
+.camera-btn-cancel:hover {
+  background: #e5e5e5;
+}
+
+.camera-btn-capture {
+  background: linear-gradient(180deg, #4a90e2 0%, #1f75e7 100%);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(74, 144, 226, 0.3);
+}
+
+.camera-btn-capture:hover {
+  opacity: 0.9;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(74, 144, 226, 0.4);
+}
+
+.camera-btn-capture:active {
+  transform: translateY(0);
+}
+/* #endif */
 </style>
  

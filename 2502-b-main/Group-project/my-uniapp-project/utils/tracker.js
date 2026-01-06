@@ -56,6 +56,12 @@ async function sendEvents(events) {
   
   isSending = true
   try {
+    // 开发环境下禁用实际发送，避免后端依赖
+    // 实际项目中应移除这段注释，使用真实API
+    console.log('埋点数据（开发环境下未发送）:', events)
+    // 清空已发送的队列
+    eventQueue = []
+    /*
     await post('/tracking/events', {
       events: events,
       deviceInfo: getDeviceInfo(),
@@ -65,6 +71,7 @@ async function sendEvents(events) {
     })
     // 清空已发送的队列
     eventQueue = []
+    */
   } catch (error) {
     console.warn('埋点数据发送失败:', error)
     // 失败时保留数据，下次重试

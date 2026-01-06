@@ -30,6 +30,21 @@ if (hasAlipayConfig) {
 
 // 获取当前服务的基础地址（用于拼接回调地址）
 function getBaseUrl(req) {
+  // 优先使用环境变量中的 natapp 地址（如果配置了）
+  if (process.env.NATAPP_URL) {
+    return process.env.NATAPP_URL;
+  }
+  
+  // 检查是否有 x-forwarded-host（natapp 转发时会设置）
+  const forwardedHost = req.headers['x-forwarded-host'];
+  const forwardedProto = req.headers['x-forwarded-proto'];
+  
+  if (forwardedHost) {
+    const proto = forwardedProto || 'http';
+    return `${proto}://${forwardedHost}`;
+  }
+  
+  // 使用标准的 host 头
   const proto = req.headers['x-forwarded-proto'] || req.protocol;
   const host = req.get('host');
   return `${proto}://${host}`;
@@ -161,7 +176,7 @@ function extractPayUrlFromError(sdkError) {
  */
 // 为方便沙箱测试，这里不做登录校验
 router.post('/alipay/createOrder', async (req, res) => {
-  const { amount, subject, appointmentId, isMobile, useMock = false } = req.body || {};
+  const { amount, subject, appointmentId, isMobile, useMock = false, forceBrowser = false } = req.body || {};
   
   // 如果请求使用模拟支付，或者支付宝SDK未配置，使用模拟支付
   const shouldUseMock = useMock || process.env.USE_MOCK_PAYMENT === 'true' || !alipaySdk;
@@ -213,9 +228,25 @@ router.post('/alipay/createOrder', async (req, res) => {
     const baseUrl = getBaseUrl(req);
     const notifyUrl = `${baseUrl}/api/pay/alipay/notify`;
     const returnUrl = `${baseUrl}/api/pay/alipay/return`;
+    
+    // 调试：打印基础地址信息
+    console.log('🌐 基础地址信息:');
+    console.log('  - baseUrl:', baseUrl);
+    console.log('  - notifyUrl:', notifyUrl);
+    console.log('  - returnUrl:', returnUrl);
+    console.log('  - req.headers.host:', req.get('host'));
+    console.log('  - x-forwarded-host:', req.headers['x-forwarded-host']);
+    console.log('  - x-forwarded-proto:', req.headers['x-forwarded-proto']);
 
     // 设备类型：前端传了就用前端的，否则用 UA 判断
-    const isMobileDevice_ = isMobile !== undefined ? isMobile : isMobileDevice(req);
+    // 如果 forceBrowser=true，强制使用PC端支付方式（纯浏览器支付，不尝试打开APP）
+    const isMobileDevice_ = forceBrowser 
+      ? false 
+      : (isMobile !== undefined ? isMobile : isMobileDevice(req));
+    
+    if (forceBrowser) {
+      console.log('🌐 强制使用浏览器支付模式（不尝试打开APP）');
+    }
 
     let payUrl;
     let payMethod;
@@ -232,7 +263,16 @@ router.post('/alipay/createOrder', async (req, res) => {
         body: appointmentId ? `appointmentId:${appointmentId}` : undefined,
         quitUrl: returnUrl,
       };
-
+      
+      // 调试：打印回调地址信息
+      console.log('📋 移动端支付参数:');
+      console.log('  - notify_url:', notifyUrl);
+      console.log('  - return_url:', returnUrl);
+      console.log('  - quit_url:', returnUrl);
+      console.log('  - outTradeNo:', outTradeNo);
+      console.log('  - totalAmount:', totalAmount);
+      console.log('  - subject:', subject || '预约就诊费用');
+      
       try {
         // 使用 pageExecute 方法配合 GET，直接返回 URL
         console.log('🔄 移动端：使用 pageExecute 方法获取支付URL...');
@@ -372,6 +412,37 @@ router.post('/alipay/createOrder', async (req, res) => {
     console.log('✅ 支付URL验证通过，长度:', payUrl.length);
     console.log('🔗 payUrl 前200字符:', payUrl.substring(0, 200));
 
+    // 检测支付URL是否为沙箱版本
+    const isSandbox = payUrl.includes('sandbox') || payUrl.includes('alipaydev.com');
+    
+    // 检查支付URL的关键参数
+    const urlCheck = {
+      hasGateway: payUrl.includes('gateway.do'),
+      hasMethod: payUrl.includes('method='),
+      hasSign: payUrl.includes('sign='),
+      hasNotifyUrl: payUrl.includes('notify_url') || payUrl.includes(encodeURIComponent(notifyUrl)),
+      hasReturnUrl: payUrl.includes('return_url') || payUrl.includes(encodeURIComponent(returnUrl)),
+      isSandbox: isSandbox
+    };
+    
+    console.log('🔍 支付URL检查结果:');
+    console.log('  - 包含gateway.do:', urlCheck.hasGateway ? '✅' : '❌');
+    console.log('  - 包含method:', urlCheck.hasMethod ? '✅' : '❌');
+    console.log('  - 包含签名:', urlCheck.hasSign ? '✅' : '❌');
+    console.log('  - 包含notify_url:', urlCheck.hasNotifyUrl ? '✅' : '❌');
+    console.log('  - 包含return_url:', urlCheck.hasReturnUrl ? '✅' : '❌');
+    console.log('  - 是否为沙箱版本:', urlCheck.isSandbox ? '✅ 是' : '⚠️ 否');
+    
+    if (!urlCheck.hasSign) {
+      console.error('❌ 警告：支付URL缺少签名！');
+    }
+    if (!urlCheck.hasNotifyUrl || !urlCheck.hasReturnUrl) {
+      console.warn('⚠️ 警告：支付URL可能缺少回调地址！');
+    }
+    if (!urlCheck.isSandbox) {
+      console.warn('⚠️ 警告：支付URL不是沙箱版本！');
+    }
+
     return res.json({
       success: true,
       message: '创建支付订单成功',
@@ -379,6 +450,9 @@ router.post('/alipay/createOrder', async (req, res) => {
       outTradeNo,
       payMethod,
       isMobile: isMobileDevice_,
+      forceBrowser: forceBrowser || false,
+      isSandbox: isSandbox,
+      urlCheck: urlCheck
     });
   } catch (error) {
     console.error('创建支付宝订单失败:', error);
@@ -446,7 +520,22 @@ router.post('/alipay/createOrder', async (req, res) => {
   }
 });
 
-// 同步回跳：支付完成后跳转回前端“我的预约”页面
+// 应用网关地址（支付宝开放平台可能需要配置此地址）
+router.all('/alipay/gateway', (req, res) => {
+  console.log('📡 收到应用网关请求:', req.method, req.url);
+  console.log('📋 请求参数:', req.query, req.body);
+  
+  // 支付宝应用网关通常用于接收一些系统通知，这里简单返回成功
+  res.json({
+    success: true,
+    message: '应用网关地址正常',
+    timestamp: new Date().toISOString(),
+    method: req.method,
+    url: req.url
+  });
+});
+
+// 同步回跳：支付完成后跳转回前端"我的预约"页面
 router.get('/alipay/return', (req, res) => {
   const frontendUrl =
     process.env.FRONTEND_APPOINTMENTS_URL ||
