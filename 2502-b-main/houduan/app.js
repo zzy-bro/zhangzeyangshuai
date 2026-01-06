@@ -21,8 +21,8 @@ const authRoutes = require('./routes/auth');
 const adminAuthRoutes = require('./routes/admin-auth'); // 管理员认证路由（用于 vue3-ts）
 const trackingRoutes = require('./routes/tracking');
 const videoRoutes = require('./routes/video'); // 视频上传路由
-// 支付路由（如果需要可以取消注释并安装 alipay-sdk）
-// const payRoutes = require('./routes/pay');
+// 支付路由
+const payRoutes = require('./routes/pay');
 
 // 创建Express应用
 const app = express();
@@ -239,8 +239,8 @@ app.use('/api/admin-auth', adminAuthRoutes);
 app.use('/api/tracking', trackingRoutes);
 // 视频上传相关路由
 app.use('/api/video', videoRoutes);
-// 支付相关路由（如果需要可以取消注释并安装 alipay-sdk）
-// app.use('/api/pay', payRoutes);
+// 支付相关路由
+app.use('/api/pay', payRoutes);
 
 // 删除测试数据路由 - 删除所有测试数据
 app.delete('/data', async (req, res) => {

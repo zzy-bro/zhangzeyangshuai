@@ -6,7 +6,7 @@ import { SOCKET_URL } from './config.js'
 
 // 配置项：是否启用 Socket.IO 连接
 // 在开发环境下默认关闭，避免后端服务未启动时出现大量错误
-const ENABLE_SOCKET_CONNECTION = false
+const ENABLE_SOCKET_CONNECTION = true
 
 let socketInstance = null
 let isConnected = false
