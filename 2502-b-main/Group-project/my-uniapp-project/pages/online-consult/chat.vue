@@ -195,13 +195,28 @@ interface PatientInfo {
   age: number
 }
 
+interface PatientCardData {
+  patientInfo?: {
+    name?: string
+    gender?: string
+    age?: number
+  }
+  symptomDescription?: string
+  images?: Array<{
+    url: string
+    thumb?: string
+    type?: string
+  }>
+}
+
 interface ChatMessage {
   id: string
   content: string
-  type: 'text' | 'image' | 'video'
+  type: 'text' | 'image' | 'video' | 'patient-card'
   isMe: boolean
   timestamp: number
   avatar?: string
+  patientCardData?: PatientCardData
 }
 
 // 患者信息（从登录信息或全局数据获取）
@@ -272,7 +287,7 @@ async function loadLatestMessagesFromServer(): Promise<ChatMessage[]> {
                             (msg.fromUserId && msg.fromUserId.startsWith('doctor_'))
         const isMe = !isFromDoctor && msg.fromUserId === patientId
         
-        return {
+        const chatMessage: ChatMessage = {
           id: msg.messageId || msg._id || msg.id,
           content: msg.content || '',
           type: msg.type || 'text',
@@ -280,6 +295,52 @@ async function loadLatestMessagesFromServer(): Promise<ChatMessage[]> {
           timestamp: msg.timestamp || (msg.createdAt ? new Date(msg.createdAt).getTime() : Date.now()),
           avatar: ''
         }
+        
+        // 如果是患者信息卡片消息，解析并保存卡片信息
+        if (msg.type === 'patient-card') {
+          try {
+            let cardData: PatientCardData | undefined = undefined
+            if (msg.extra?.patientCardData) {
+              cardData = msg.extra.patientCardData
+            } else if (msg.content) {
+              try {
+                cardData = JSON.parse(msg.content)
+              } catch (e) {
+                console.error('解析患者信息卡片失败:', e)
+              }
+            }
+            
+            if (cardData) {
+              chatMessage.patientCardData = cardData
+              
+              // 更新患者信息（仅当消息是患者发送的时）
+              if (isMe && cardData.patientInfo) {
+                patientInfo.value = {
+                  ...patientInfo.value,
+                  ...cardData.patientInfo
+                }
+              }
+              
+              // 更新症状描述（仅当消息是患者发送的时）
+              if (isMe && cardData.symptomDescription) {
+                symptomDescription.value = cardData.symptomDescription
+              }
+              
+              // 更新图片（仅当消息是患者发送的时）
+              if (isMe && cardData.images && cardData.images.length > 0) {
+                symptomImages.value = cardData.images.map(img => ({
+                  path: img.url,
+                  thumb: img.thumb || img.url,
+                  type: img.type || 'image'
+                }))
+              }
+            }
+          } catch (error) {
+            console.error('❌ 处理患者信息卡片失败:', error)
+          }
+        }
+        
+        return chatMessage
       })
       
       return serverMessages
@@ -392,14 +453,72 @@ async function saveCurrentConsultation() {
           }
         }
         
+        // 如果是患者信息卡片消息，保存完整的卡片数据
+        if (msg.type === 'patient-card' && (msg as ChatMessage).patientCardData) {
+          messageData.patientCardData = (msg as ChatMessage).patientCardData
+          const cardData = messageData.patientCardData
+          
+          // 如果卡片信息存在，更新咨询记录中的患者信息、症状描述和图片
+          if (cardData) {
+            // 更新患者信息
+            if (cardData.patientInfo) {
+              consultationData.patientInfo = {
+                ...consultationData.patientInfo,
+                ...cardData.patientInfo
+              }
+            }
+            
+            // 更新症状描述（如果卡片中的描述更长或更详细）
+            if (cardData.symptomDescription) {
+              if (!consultationData.symptomDescription || 
+                  cardData.symptomDescription.length > consultationData.symptomDescription.length) {
+                consultationData.symptomDescription = cardData.symptomDescription
+              }
+            }
+            
+            // 更新图片（合并卡片中的图片）
+            if (cardData.images && cardData.images.length > 0) {
+              const imageMap = new Map()
+              // 先添加现有图片
+              consultationData.symptomImages.forEach((img: any) => {
+                const key = img.path || img.thumb || img
+                imageMap.set(key, img)
+              })
+              // 添加卡片中的图片
+              cardData.images.forEach(img => {
+                const imgObj = {
+                  path: img.url,
+                  thumb: img.thumb || img.url,
+                  type: img.type || 'image'
+                }
+                const key = imgObj.path || imgObj.thumb
+                if (!imageMap.has(key)) {
+                  imageMap.set(key, imgObj)
+                }
+              })
+              consultationData.symptomImages = Array.from(imageMap.values())
+            }
+            
+            console.log('💾 保存患者信息卡片到咨询记录:', {
+              messageId: msg.id,
+              patientInfo: consultationData.patientInfo,
+              symptomDescription: consultationData.symptomDescription,
+              imageCount: consultationData.symptomImages.length
+            })
+          }
+        }
+        
         return messageData
       }),
       doctorId: doctorId.value,
       patientId: patientId // 确保患者ID被保存
     }
     
-    // 保存咨询记录到本地存储，传递患者ID确保数据隔离
-    const savedId = saveConsultation(consultationData, patientId)
+    // 保存咨询记录到本地存储，传递前台账号ID作为存储key
+    // 注意：这里应该使用前台账号ID（userId），而不是患者ID（patientId）
+    // 患者ID应该存储在 consultationData.patientId 中
+    const frontDeskUserId = userInfo?.id || userInfo?._id || userInfo?.userId || userInfo?.username || userInfo?.phone || null
+    const savedId = saveConsultation(consultationData, frontDeskUserId)
     // 更新当前咨询记录ID（如果之前没有，现在有了）
     if (!currentConsultationId || currentConsultationId !== savedId) {
       currentConsultationId = savedId
@@ -592,33 +711,34 @@ async function initSocketService() {
     
     console.log('🔄 开始初始化 Socket.IO 服务...')
     
-    // 从登录信息获取用户ID
+    // 计算患者ID：优先使用 currentPatientId 或全局 consultData 中的 patientId，其次才用登录信息
     const userInfo = getUserInfo()
-    let userId = null
+    const app = getApp && getApp()
+    const globalConsult = app?.globalData?.consultData || {}
     
-    if (userInfo) {
-      // 优先使用登录信息中的ID（尝试多种字段）
-      userId = userInfo.id || userInfo._id || userInfo.userId || userInfo.username || userInfo.phone
-      console.log('✅ 从登录信息获取患者ID:', userId, '用户信息字段:', Object.keys(userInfo))
+    let patientId = currentPatientId || globalConsult.patientId || null
+    if (userInfo && !patientId) {
+      patientId = userInfo.id || userInfo._id || userInfo.userId || userInfo.username || userInfo.phone || null
+      console.log('✅ 从登录信息获取患者ID:', patientId, '用户信息字段:', Object.keys(userInfo))
     }
     
     // 如果还是没有，使用默认ID
-    if (!userId) {
-      userId = `patient_${Date.now()}`
-      console.warn('⚠️ 未找到登录信息，使用临时患者ID:', userId)
+    if (!patientId) {
+      patientId = `patient_${Date.now()}`
+      console.warn('⚠️ 未找到患者ID，使用临时ID:', patientId)
     }
     
-    currentPatientId = userId // 保存当前患者ID
-    console.log('👤 患者ID:', userId)
+    currentPatientId = patientId // 保存当前患者ID
+    console.log('👤 患者ID:', patientId)
     console.log('👤 患者信息:', patientInfo.value)
     
     // 连接 Socket.IO，传递真实的用户信息
-    await connectSocket(userId, {
+    await connectSocket(patientId, {
       name: patientInfo.value.name,
       avatar: userInfo?.avatar || '👤',
       gender: patientInfo.value.gender,
       age: patientInfo.value.age,
-      userId: userId
+      userId: patientId
     })
     
     socketConnected.value = true
@@ -904,7 +1024,7 @@ async function sendConsultInfoToDoctor() {
           })
         )
         
-        const patientCardData = {
+        const patientCardData: PatientCardData = {
           patientInfo: {
             name: patientInfo.value.name,
             gender: patientInfo.value.gender,
@@ -917,11 +1037,35 @@ async function sendConsultInfoToDoctor() {
         // 获取前台账号ID（当前登录用户的ID）
         const userInfo = getUserInfo()
         const createdBy = userInfo?.id || userInfo?._id || userInfo?.userId || userInfo?.username || userInfo?.phone || null
+        
         // 发送患者信息卡片
-        await sendMessage(doctorId.value, JSON.stringify(patientCardData), 'patient-card', {
+        const sendResult = await sendMessage(doctorId.value, JSON.stringify(patientCardData), 'patient-card', {
           patientCardData: patientCardData
         }, createdBy)
+        
         console.log('✅ 患者信息卡片已发送给医生')
+        
+        // 将卡片消息添加到消息列表（确保本地也保存了卡片信息）
+        const cardMessage: ChatMessage = {
+          id: sendResult.messageId || `card_${Date.now()}`,
+          content: JSON.stringify(patientCardData),
+          type: 'patient-card',
+          isMe: true, // 患者发送的卡片
+          timestamp: sendResult.timestamp || Date.now(),
+          patientCardData: patientCardData
+        }
+        
+        // 检查是否已存在（避免重复添加）
+        const existingIndex = messages.value.findIndex(msg => msg.id === cardMessage.id)
+        if (existingIndex < 0) {
+          messages.value.push(cardMessage)
+          // 确保消息按时间排序
+          messages.value.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
+          console.log('✅ 患者信息卡片已添加到消息列表')
+        }
+        
+        // 立即保存咨询记录（确保卡片信息被保存）
+        await saveCurrentConsultation()
       } catch (error: any) {
         console.error('❌ 发送患者信息卡片失败（可选功能）:', error)
         // 卡片发送失败不影响，因为文本和图片已经发送
@@ -973,6 +1117,56 @@ function handleReceiveMessage(message: any) {
     // 如果是图片消息，确保content包含图片URL或base64
     if (message.type === 'image') {
       chatMessage.content = message.content || message.extra?.imageUrl || ''
+    }
+    
+    // 如果是患者信息卡片消息，解析并保存卡片信息
+    if (message.type === 'patient-card') {
+      try {
+        let cardData: PatientCardData | undefined = undefined
+        if (message.extra?.patientCardData) {
+          cardData = message.extra.patientCardData
+        } else if (message.content) {
+          try {
+            cardData = JSON.parse(message.content)
+          } catch (e) {
+            console.error('解析患者信息卡片失败:', e)
+          }
+        }
+        
+        if (cardData) {
+          chatMessage.patientCardData = cardData
+          
+          // 更新患者信息
+          if (cardData.patientInfo) {
+            patientInfo.value = {
+              ...patientInfo.value,
+              ...cardData.patientInfo
+            }
+          }
+          
+          // 更新症状描述
+          if (cardData.symptomDescription) {
+            symptomDescription.value = cardData.symptomDescription
+          }
+          
+          // 更新图片
+          if (cardData.images && cardData.images.length > 0) {
+            symptomImages.value = cardData.images.map(img => ({
+              path: img.url,
+              thumb: img.thumb || img.url,
+              type: img.type || 'image'
+            }))
+          }
+          
+          console.log('✅ 患者信息卡片已解析并更新:', {
+            patientInfo: patientInfo.value,
+            symptomDescription: symptomDescription.value,
+            imageCount: symptomImages.value.length
+          })
+        }
+      } catch (error) {
+        console.error('❌ 处理患者信息卡片失败:', error)
+      }
     }
     
     messages.value.push(chatMessage)

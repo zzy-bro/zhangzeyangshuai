@@ -79,7 +79,8 @@ router.post('/register', async (req, res) => {
         username: newUser.username,
         email: newUser.email,
         status: newUser.status,
-        createdAt: newUser.createdAt
+        createdAt: newUser.createdAt,
+        role: 'doctor' // 注册后台管理系统就是医生
       }
     });
   } catch (error) {
@@ -226,12 +227,14 @@ router.post('/login', async (req, res) => {
       );
       
       // 返回用户信息（兼容 vue3-ts 前端的 auth store）
+      // 登录后台管理系统的用户自动设置为医生角色
       const userPayload = {
         id: user._id,
         username: user.username,
         email: user.email,
         status: user.status,
-        lastLogin: user.lastLogin
+        lastLogin: user.lastLogin,
+        role: 'doctor' // 登录后台管理系统就是医生
       };
 
       console.log('✅ 管理员登录成功:', {
@@ -309,12 +312,14 @@ router.post('/login', async (req, res) => {
       );
       
       // 返回用户信息
+      // 登录后台管理系统的用户自动设置为医生角色
       const userPayload = {
         id: user._id,
         username: user.username,
         email: user.email,
         status: user.status,
-        lastLogin: user.lastLogin
+        lastLogin: user.lastLogin,
+        role: 'doctor' // 登录后台管理系统就是医生
       };
 
       console.log('✅ 管理员登录成功（邮箱登录）:', {
@@ -371,7 +376,8 @@ router.get('/me', authenticate, async (req, res) => {
         status: user.status,
         createdAt: user.createdAt,
         updatedAt: user.updatedAt,
-        lastLogin: user.lastLogin
+        lastLogin: user.lastLogin,
+        role: 'doctor' // 登录后台管理系统就是医生
       }
     });
   } catch (error) {

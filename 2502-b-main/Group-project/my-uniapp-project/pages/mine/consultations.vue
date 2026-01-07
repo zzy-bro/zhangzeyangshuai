@@ -149,10 +149,8 @@ export default {
             userInfo = {}
           }
         }
-        const patientId = userInfo?.id || userInfo?._id || userInfo?.userId || userInfo?.username
         
-        // 1. 先从后端获取最新的咨询记录（使用前台账号ID，获取所有替患者进行的问诊）
-        // 获取前台账号ID（当前登录用户的ID）
+        // 获取前台账号ID（当前登录用户的ID，用于存储key和查询）
         const frontDeskUserId = userInfo?.id || userInfo?._id || userInfo?.userId || userInfo?.username || userInfo?.phone || null
         
         if (frontDeskUserId) {
@@ -184,8 +182,9 @@ export default {
                   messages: [] // 消息列表在查看详情时再加载
                 }
                 
-                // 保存到本地存储（会自动合并，使用当前用户ID）
-                saveConsultation(localConsultation, patientId)
+                // 保存到本地存储（会自动合并，使用前台账号ID作为存储key）
+                // 注意：这里传入的是前台账号ID，不是患者ID
+                saveConsultation(localConsultation, frontDeskUserId)
               })
               
               console.log('✅ 后端数据已同步到本地存储')
@@ -197,12 +196,12 @@ export default {
             // 即使后端同步失败，也继续使用本地数据
           }
         } else {
-          console.warn('⚠️ 无法获取患者ID，跳过后端同步')
+          console.warn('⚠️ 无法获取前台账号ID，跳过后端同步')
         }
         
         // 2. 从本地存储读取当前用户的咨询记录（包括刚同步的）
-        // 使用当前登录用户的ID，确保只读取当前用户的记录
-        const allConsultations = getAllConsultations(patientId)
+        // 使用前台账号ID，确保只读取当前用户的记录
+        const allConsultations = getAllConsultations(frontDeskUserId)
         
         // 按患者信息分组：通过姓名+性别+年龄来区分不同的患者（图二中的信息）
         const patientKeyMap = new Map()
