@@ -64,6 +64,15 @@ const localVideoRef = ref<HTMLVideoElement | null>(null)
 const remoteVideoRef = ref<HTMLVideoElement | null>(null)
 let callManager: ReturnType<typeof getCallManager> | null = null
 
+// 简单防抖函数，用于控制自动拉取频率
+function debounce(fn: (...args: any[]) => any, wait = 500) {
+  let timer: any
+  return (...args: any[]) => {
+    clearTimeout(timer)
+    timer = setTimeout(() => fn(...args), wait)
+  }
+}
+
 // 患者列表相关
 interface Patient {
   id: string
@@ -419,6 +428,9 @@ function handleReceiveMessage(message: any) {
     }
     
     addMessage(chatMessage)
+    
+    // 新消息到达后自动拉取最新历史，确保与后端一致（防抖）
+    reloadMessagesDebounced()
     
     // 清空未读计数（因为正在查看）
     const patient = patientList.value.find(p => p.id === message.fromUserId)
@@ -932,6 +944,15 @@ async function reloadMessagesFromServer() {
     console.error('❌ 重新加载消息失败:', error)
   }
 }
+
+// 防抖版的消息拉取，避免高频触发
+const reloadMessagesDebounced = debounce(async () => {
+  try {
+    await reloadMessagesFromServer()
+  } catch (error) {
+    console.warn('reloadMessagesDebounced 失败:', error)
+  }
+}, 500)
 
 /**
  * 选择患者
