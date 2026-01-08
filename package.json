@@ -1,5 +1,9 @@
 {
   "dependencies": {
+    "@alicloud/credentials": "^2.4.4",
+    "@alicloud/dypnsapi20170525": "^2.0.0",
+    "@alicloud/openapi-client": "^0.4.15",
+    "@alicloud/tea-util": "^1.4.11",
     "socket.io": "^4.8.3",
     "socket.io-client": "^4.8.3"
   }

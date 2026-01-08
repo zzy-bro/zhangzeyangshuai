@@ -30,7 +30,26 @@ export async function request<T = any>(options: RequestOptions): Promise<T> {
   const { url, data, showError = true, ...fetchOptions } = options
 
   // 构建完整URL
-  const fullUrl = url.startsWith('http') ? url : `${API_BASE_URL}${url}`
+  let fullUrl = url.startsWith('http') ? url : `${API_BASE_URL}${url}`
+
+  // GET/HEAD 请求不能有 body，参数应该放在 URL 查询字符串中
+  const method = (fetchOptions.method || 'GET').toUpperCase()
+  const isGetOrHead = method === 'GET' || method === 'HEAD'
+
+  // 如果是 GET/HEAD 请求且有 data，将 data 转换为查询参数
+  if (isGetOrHead && data) {
+    const searchParams = new URLSearchParams()
+    Object.keys(data).forEach(key => {
+      const value = data[key]
+      if (value !== null && value !== undefined && value !== '') {
+        searchParams.append(key, String(value))
+      }
+    })
+    const queryString = searchParams.toString()
+    if (queryString) {
+      fullUrl += (fullUrl.includes('?') ? '&' : '?') + queryString
+    }
+  }
 
   // 设置请求头（使用可变的对象，便于添加 Authorization）
   const headers: Record<string, string> = {
@@ -45,11 +64,18 @@ export async function request<T = any>(options: RequestOptions): Promise<T> {
   }
 
   try {
-    const response = await fetch(fullUrl, {
+    // GET/HEAD 请求不设置 body
+    const fetchOptionsFinal: RequestInit = {
       ...fetchOptions,
       headers,
-      body: data ? JSON.stringify(data) : fetchOptions.body,
-    })
+    }
+
+    // 只有非 GET/HEAD 请求才设置 body
+    if (!isGetOrHead) {
+      fetchOptionsFinal.body = data ? JSON.stringify(data) : fetchOptions.body
+    }
+
+    const response = await fetch(fullUrl, fetchOptionsFinal)
 
     // 处理401未授权，尝试刷新token
     if (response.status === 401) {
@@ -57,16 +83,20 @@ export async function request<T = any>(options: RequestOptions): Promise<T> {
       if (newToken) {
         // 重试请求
         headers['Authorization'] = `Bearer ${newToken}`
-        const retryResponse = await fetch(fullUrl, {
+        const retryFetchOptions: RequestInit = {
           ...fetchOptions,
           headers,
-          body: data ? JSON.stringify(data) : fetchOptions.body,
-        })
-        
+        }
+        // 只有非 GET/HEAD 请求才设置 body
+        if (!isGetOrHead) {
+          retryFetchOptions.body = data ? JSON.stringify(data) : fetchOptions.body
+        }
+        const retryResponse = await fetch(fullUrl, retryFetchOptions)
+
         if (!retryResponse.ok) {
           throw new Error(`Request failed: ${retryResponse.statusText}`)
         }
-        
+
         return await retryResponse.json()
       } else {
         // 刷新失败，跳转到登录页
@@ -82,11 +112,18 @@ export async function request<T = any>(options: RequestOptions): Promise<T> {
     }
 
     return await response.json()
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (showError) {
       console.error('Request error:', error)
-      // 这里可以添加全局错误提示
-      // 例如使用 Element Plus 的 ElMessage
+
+      // 处理不同类型的错误
+      if (error instanceof TypeError && error.message.includes('Failed to fetch')) {
+        console.error('网络请求失败，可能的原因：')
+        console.error('1. 后端服务器未启动')
+        console.error('2. API地址配置错误:', fullUrl)
+        console.error('3. CORS跨域问题')
+        console.error('4. 网络连接问题')
+      }
     }
     throw error
   }

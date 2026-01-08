@@ -3,6 +3,7 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
+const axios = require('axios');
 
 // 导入模型
 const User = mongoose.model('User');
@@ -451,12 +452,188 @@ router.post('/send-code', async (req, res) => {
       });
     }
     
-    // ⚠️ 快证API短信发送功能已禁用（阿里云API调用已撤销）
-    return res.status(503).json({
-      success: false,
-      message: '短信验证码功能已禁用（阿里云API调用已撤销）',
-      error: 'SMS service disabled'
-    });
+    // 生成6位随机验证码
+    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    
+    console.log(`📱 发送验证码到: ${phone.substring(0, 3)}****${phone.substring(7)}`);
+    console.log(`🔐 生成的验证码: ${code}`);
+    
+    // 使用 Spug API 发送验证码
+    const axios = require('axios');
+    const spugApiUrl = process.env.SPUG_API_URL || 'https://push.spug.cc/send/qwL1K8enMamW4nO0';
+    
+    try {
+      // 构建验证码消息内容
+      const messageContent = `【医疗AI助手】您的验证码是：${code}，有效期5分钟。请勿泄露给他人。`;
+      
+      // Spug API 发送短信到手机
+      // 根据 Spug 推送日志，需要传递 code 变量给短信模板
+      // 格式：{ code: "验证码", phone: "手机号" } 或其他格式
+      const spugPayloads = [
+        // 格式1: 直接传递 code 变量（Spug 短信模板需要）
+        {
+          code: code,
+          phone: phone
+        },
+        // 格式2: 带 title 和 content
+        {
+          title: '验证码通知',
+          content: messageContent,
+          code: code,
+          phone: phone,
+          type: type || 'login'
+        },
+        // 格式3: 使用 text 字段
+        {
+          title: '验证码通知',
+          text: messageContent,
+          code: code,
+          phone: phone,
+          type: type || 'login'
+        },
+        // 格式4: 使用 mobile 字段
+        {
+          title: '验证码通知',
+          content: messageContent,
+          code: code,
+          mobile: phone,
+          type: type || 'login'
+        },
+        // 格式5: 使用 message 字段
+        {
+          title: '验证码通知',
+          message: messageContent,
+          code: code,
+          phone: phone,
+          type: type || 'login'
+        }
+      ];
+      
+      let spugResponse;
+      let lastError;
+      
+      // 尝试所有格式，直到成功
+      for (let i = 0; i < spugPayloads.length; i++) {
+        try {
+          console.log(`📤 尝试格式 ${i + 1}，发送到手机: ${phone}`);
+          spugResponse = await axios.post(spugApiUrl, spugPayloads[i], {
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            timeout: 10000
+          });
+          
+          // 如果响应成功，跳出循环
+          if (spugResponse.status === 200) {
+            console.log(`✅ 格式 ${i + 1} 成功`);
+            break;
+          }
+        } catch (error) {
+          lastError = error;
+          console.log(`⚠️ 格式 ${i + 1} 失败:`, error.message);
+          // 继续尝试下一个格式
+          continue;
+        }
+      }
+      
+      // 如果所有格式都失败
+      if (!spugResponse) {
+        throw lastError || new Error('所有参数格式都失败');
+      }
+      
+      console.log('📤 Spug API 响应:', JSON.stringify(spugResponse.data));
+      console.log('📱 验证码已通过 Spug API 发送到手机:', phone);
+      
+      // 判断是否发送成功（根据 Spug API 实际返回格式调整）
+      // Spug API 通常返回: { code: 200, msg: "请求成功", request_id: "xxx" }
+      const isSuccess = spugResponse.status === 200 && (
+        spugResponse.data?.code === 200 || 
+        spugResponse.data?.code === '200' ||
+        spugResponse.data?.success === true ||
+        spugResponse.data?.msg === '请求成功' ||
+        spugResponse.data?.message === '请求成功'
+      );
+      
+      if (isSuccess) {
+        // 保存验证码到数据库（5分钟过期）
+        const VerificationCode = mongoose.model('VerificationCode');
+        const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5分钟后过期
+        
+        await VerificationCode.create({
+          phone,
+          code,
+          type,
+          expiresAt
+        });
+        
+        // 开发环境返回验证码（方便测试），生产环境不返回
+        const response = {
+          success: true,
+          message: '验证码已发送',
+          requestId: spugResponse.data?.request_id || spugResponse.data?.requestId
+        };
+        
+        if (process.env.NODE_ENV === 'development' || process.env.NODE_ENV !== 'production') {
+          response.code = code; // 开发环境返回验证码
+        }
+        
+        return res.json(response);
+      } else {
+        console.error('❌ Spug API 返回失败:', spugResponse.data);
+        return res.status(500).json({
+          success: false,
+          message: spugResponse.data?.msg || spugResponse.data?.message || '验证码发送失败',
+          errorCode: spugResponse.data?.code,
+          response: spugResponse.data
+        });
+      }
+    } catch (error) {
+      console.error('❌ Spug API 调用失败:', error);
+      console.error('错误详情:', error.response?.data || error.message);
+      
+      // 即使 Spug API 失败，也在开发环境保存验证码（方便测试）
+      // 判断是否为开发环境：如果没有设置 NODE_ENV 或设置为 development，都视为开发环境
+      const isDevelopment = !process.env.NODE_ENV || process.env.NODE_ENV === 'development';
+      
+      if (isDevelopment) {
+        const VerificationCode = mongoose.model('VerificationCode');
+        const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+        
+        try {
+          await VerificationCode.create({
+            phone,
+            code,
+            type,
+            expiresAt
+          });
+          
+          console.log('⚠️ Spug API 调用失败，但已在开发环境保存验证码到数据库');
+          console.log('🔐 验证码:', code);
+          
+          return res.json({
+            success: true,
+            message: '验证码已生成（开发环境）',
+            code: code, // 开发环境返回验证码
+            warning: 'Spug API 调用失败，但验证码已保存到数据库'
+          });
+        } catch (dbError) {
+          console.error('❌ 保存验证码到数据库失败:', dbError);
+          return res.status(500).json({
+            success: false,
+            message: '验证码发送失败：数据库保存失败',
+            error: dbError.message
+          });
+        }
+      }
+      
+      // 生产环境返回错误
+      return res.status(500).json({
+        success: false,
+        message: '验证码发送失败，请稍后重试',
+        error: error.message || 'Spug API 调用失败',
+        details: error.response?.data || error.response?.statusText || '未知错误'
+      });
+    }
     
     /* 原快证API短信发送代码已注释
     // 检查快证API短信配置
@@ -634,12 +811,27 @@ router.post('/login-by-code', async (req, res) => {
     
     if (!user) {
       // 如果用户不存在，自动创建用户
+      // 生成一个随机密码（用户可以通过手机号登录，也可以后续设置密码）
+      const bcrypt = require('bcryptjs');
+      const randomPassword = Math.random().toString(36).slice(-12) + Math.random().toString(36).slice(-12); // 生成24位随机密码
+      const salt = await bcrypt.genSalt(10);
+      const hashedPassword = await bcrypt.hash(randomPassword, salt);
+      
+      // 检查用户名是否已存在，如果存在则添加随机后缀
+      let username = `user_${phone.substring(7)}`;
+      let existingUser = await User.findOne({ username });
+      if (existingUser) {
+        username = `user_${phone.substring(7)}_${Date.now().toString().slice(-6)}`;
+      }
+      
       user = new User({
-        username: `user_${phone.substring(7)}`, // 使用手机号后4位作为默认用户名
-        phone,
+        username: username,
+        phone: phone,
+        password: hashedPassword, // 设置随机密码
         status: 'active'
       });
       await user.save();
+      console.log(`✅ 通过验证码登录创建新用户: ${username}, 手机号: ${phone}`);
     }
     
     // 检查用户状态
@@ -678,6 +870,152 @@ router.post('/login-by-code', async (req, res) => {
     res.status(500).json({
       success: false,
       message: '登录失败',
+      error: error.message
+    });
+  }
+});
+
+/**
+ * UR 互联第三方登录回调
+ * 支持渠道：微信(weixin)、支付宝(alipay)、QQ(qq)
+ */
+router.post('/login/callback', async (req, res) => {
+  try {
+    const { type, code } = req.body;
+
+    const supportedTypes = ['weixin', 'alipay', 'qq'];
+    if (!type || !supportedTypes.includes(type)) {
+      return res.status(400).json({
+        success: false,
+        message: '不支持的登录渠道'
+      });
+    }
+
+    if (!code) {
+      return res.status(400).json({
+        success: false,
+        message: '授权码不能为空'
+      });
+    }
+
+    const UR_API = 'https://uniqueker.top/connect.php';
+    const APPID = process.env.UR_APPID || '3953';
+    const APPKEY = process.env.UR_APPKEY || '88878403d3b7430cdd5b7d9e5ab34c23';
+
+    // 调用 UR 互联 callback 接口
+    const urRes = await axios.get(UR_API, {
+      params: {
+        act: 'callback',
+        appid: APPID,
+        appkey: APPKEY,
+        type,
+        code
+      },
+      timeout: 10000
+    });
+
+    const urData = urRes.data;
+
+    if (!urData || (urData.code !== 200 && urData.code !== '200')) {
+      return res.status(400).json({
+        success: false,
+        message: urData?.msg || '第三方登录失败，请重试',
+        raw: urData
+      });
+    }
+
+    // 根据实际返回结构提取用户信息
+    const info = urData.data || urData;
+    const openid = info.openid || info.uid || info.id;
+
+    if (!openid) {
+      return res.status(400).json({
+        success: false,
+        message: '第三方登录返回数据中缺少 openid',
+        raw: urData
+      });
+    }
+
+    const providerFieldMap = {
+      weixin: 'weixinOpenId',
+      alipay: 'alipayOpenId',
+      qq: 'qqOpenId'
+    };
+    const providerField = providerFieldMap[type];
+
+    // 查找是否已绑定用户
+    let user = await User.findOne({ [providerField]: openid });
+
+    if (!user) {
+      // 未绑定则自动创建账号
+      const randomPassword =
+        Math.random().toString(36).slice(-12) +
+        Math.random().toString(36).slice(-12);
+      const salt = await bcrypt.genSalt(10);
+      const hashedPassword = await bcrypt.hash(randomPassword, salt);
+
+      // 生成不重复的用户名
+      let baseUsername =
+        info.nickname ||
+        info.name ||
+        `${type}_user_${String(openid).slice(-6)}`;
+      baseUsername = String(baseUsername).replace(/\s+/g, '');
+
+      let username = baseUsername;
+      let exists = await User.findOne({ username });
+      if (exists) {
+        username = `${baseUsername}_${Date.now().toString().slice(-4)}`;
+      }
+
+      user = new User({
+        username,
+        password: hashedPassword,
+        status: 'active',
+        [providerField]: openid,
+        avatarUrl: info.avatar || info.headimgurl || '',
+        nickname: info.nickname || info.name || username
+      });
+
+      await user.save();
+      console.log(
+        `✅ 通过 ${type} 登录创建新用户: ${username}, openid: ${openid}`
+      );
+    }
+
+    if (user.status !== 'active') {
+      return res.status(401).json({
+        success: false,
+        message: '用户账号已被禁用'
+      });
+    }
+
+    user.lastLogin = Date.now();
+    await user.save();
+
+    const token = jwt.sign(
+      { userId: user._id },
+      process.env.JWT_SECRET || 'your-secret-key',
+      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
+    );
+
+    res.json({
+      success: true,
+      message: '登录成功！',
+      token,
+      data: {
+        id: user._id,
+        username: user.username,
+        nickname: user.nickname,
+        avatarUrl: user.avatarUrl,
+        status: user.status,
+        lastLogin: user.lastLogin
+      }
+    });
+  } catch (error) {
+    console.error('❌ UR 第三方登录失败:', error);
+    res.status(500).json({
+      success: false,
+      message: '第三方登录失败，请稍后重试',
       error: error.message
     });
   }

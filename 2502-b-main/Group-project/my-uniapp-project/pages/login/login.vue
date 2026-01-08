@@ -668,6 +668,8 @@ const handleSendCode = async () => {
   loading.value = true
   
   try {
+    console.log('📤 开始发送验证码，手机号:', phoneForm.value.phone)
+    
     const res = await request({
       url: '/auth/send-code',
       method: 'POST',
@@ -675,12 +677,15 @@ const handleSendCode = async () => {
         phone: phoneForm.value.phone,
         type: 'login'
       },
-      needAuth: false
+      needAuth: false,
+      showError: false // 手动处理错误提示
     })
     
-    if (res.success) {
+    console.log('📥 收到响应:', res)
+    
+    if (res && res.success) {
       uni.showToast({
-        title: '验证码已发送',
+        title: res.message || '验证码已发送',
         icon: 'success',
         duration: 2000
       })
@@ -696,26 +701,50 @@ const handleSendCode = async () => {
       
       // 开发环境显示验证码（方便测试）
       if (res.code) {
-        console.log('验证码（仅开发环境）:', res.code)
-        uni.showModal({
-          title: '验证码（开发环境）',
-          content: `验证码：${res.code}`,
-          showCancel: false
-        })
+        console.log('✅ 验证码（仅开发环境）:', res.code)
+        setTimeout(() => {
+          uni.showModal({
+            title: '验证码（开发环境）',
+            content: `验证码：${res.code}`,
+            showCancel: false
+          })
+        }, 500)
       }
     } else {
+      const errorMsg = res?.message || res?.error || '发送失败，请重试'
+      console.error('❌ 发送失败:', errorMsg)
       uni.showToast({
-        title: res.message || '发送失败，请重试',
+        title: errorMsg,
         icon: 'none',
-        duration: 2000
+        duration: 3000
       })
     }
   } catch (error) {
-    console.error('发送验证码失败:', error)
+    console.error('❌ 发送验证码异常:', error)
+    console.error('错误详情:', JSON.stringify(error))
+    
+    let errorMsg = '发送失败，请检查网络连接'
+    
+    if (error.message) {
+      errorMsg = error.message
+    } else if (error.errMsg) {
+      if (error.errMsg.includes('timeout')) {
+        errorMsg = '请求超时，请检查网络连接'
+      } else if (error.errMsg.includes('fail')) {
+        errorMsg = '网络请求失败，请检查后端服务是否运行（http://localhost:3000）'
+      } else {
+        errorMsg = error.errMsg
+      }
+    } else if (typeof error === 'string') {
+      errorMsg = error
+    } else if (error.response) {
+      errorMsg = error.response.data?.message || error.response.data?.error || '服务器错误'
+    }
+    
     uni.showToast({
-      title: error.message || '发送失败，请检查网络',
+      title: errorMsg,
       icon: 'none',
-      duration: 2000
+      duration: 3000
     })
   } finally {
     loading.value = false
@@ -823,18 +852,27 @@ const handleForgotPassword = () => {
 
 // 第三方登录
 const handleWechatLogin = () => {
-  // TODO: 实现微信登录
-  console.log('微信登录')
+  doThirdPartyLogin('weixin')
 }
 
 const handleAlipayLogin = () => {
-  // TODO: 实现支付宝登录
-  console.log('支付宝登录')
+  doThirdPartyLogin('alipay')
 }
 
 const handleQQLogin = () => {
-  // TODO: 实现QQ登录
-  console.log('QQ登录')
+  doThirdPartyLogin('qq')
+}
+
+// UR 互联第三方登录配置
+const UR_BASE_URL = 'https://uniqueker.top/connect.php'
+const UR_APPID = '3953'
+// 注意：此回调地址需要和 UR 平台中配置的保持一致（去掉 # 避免被 WAF 拦截）
+// 这里固定为 ngrok 提供的公网域名，并直接使用实际页面路径 /pages/login/callback
+const UR_REDIRECT_URI = 'https://bee-chalcographic-unsharply.ngrok-free.dev/pages/login/callback'
+
+const buildUrAuthUrl = (type) => {
+  const encoded = encodeURIComponent(UR_REDIRECT_URI)
+  return `${UR_BASE_URL}?act=login&appid=${UR_APPID}&type=${type}&redirect_uri=${encoded}`
 }
 
 // 显示协议
@@ -847,6 +885,23 @@ const showAgreement = () => {
 const showPrivacy = () => {
   // TODO: 显示隐私政策
   console.log('显示隐私政策')
+}
+
+// 统一第三方登录处理
+const doThirdPartyLogin = (type) => {
+  const url = buildUrAuthUrl(type)
+  // H5 环境下直接跳转到授权链接
+  // #ifdef H5
+  window.location.href = url
+  // #endif
+  // 其他端暂不支持，给出提示
+  // #ifndef H5
+  uni.showToast({
+    title: '当前端暂不支持第三方登录，请在浏览器中使用',
+    icon: 'none',
+    duration: 2000
+  })
+  // #endif
 }
 </script>
 

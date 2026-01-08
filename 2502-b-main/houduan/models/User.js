@@ -67,6 +67,19 @@ const userSchema = new mongoose.Schema({
   idCard: {
     type: String,
     trim: true
+  },
+  // 第三方登录绑定字段
+  weixinOpenId: {
+    type: String,
+    index: true
+  },
+  alipayOpenId: {
+    type: String,
+    index: true
+  },
+  qqOpenId: {
+    type: String,
+    index: true
   }
 }, {
   timestamps: true
