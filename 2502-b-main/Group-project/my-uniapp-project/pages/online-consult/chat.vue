@@ -82,6 +82,14 @@
 
     <!-- 底部输入区域 -->
     <view class="input-area">
+      <view class="call-buttons">
+        <view class="call-btn" @click="startVideoCall" title="视频通话">
+          <text class="call-icon">📹</text>
+        </view>
+        <view class="call-btn" @click="startAudioCall" title="语音通话">
+          <text class="call-icon">📞</text>
+        </view>
+      </view>
       <view class="image-btn" @click="chooseImages">
         <text class="image-icon">📷</text>
       </view>
@@ -118,6 +126,49 @@
         </video>
       </view>
     </view>
+
+    <!-- 通话界面 -->
+    <view v-if="isInCall" class="call-modal">
+      <view class="call-content">
+        <!-- 远程视频 -->
+        <video
+          ref="remoteVideoRef"
+          class="remote-video"
+          autoplay
+          playsinline
+        ></video>
+        
+        <!-- 本地视频（小窗口） -->
+        <video
+          ref="localVideoRef"
+          class="local-video"
+          autoplay
+          playsinline
+          muted
+        ></video>
+        
+        <!-- 通话控制按钮 -->
+        <view class="call-controls">
+          <view class="call-control-btn" @click="toggleMute">
+            <text>{{ isMuted ? '🔇' : '🎤' }}</text>
+          </view>
+          <view v-if="callType === 'video'" class="call-control-btn" @click="toggleVideo">
+            <text>{{ isVideoEnabled ? '📹' : '📷' }}</text>
+          </view>
+          <view v-if="callType === 'video'" class="call-control-btn" @click="switchCamera">
+            <text>🔄</text>
+          </view>
+          <view class="call-control-btn end-call" @click="endCall">
+            <text>📴</text>
+          </view>
+        </view>
+        
+        <!-- 通话状态 -->
+        <view class="call-status">
+          <text>{{ callStatusText }}</text>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 
@@ -129,11 +180,14 @@ import {
   sendMessage,
   onMessage,
   offMessage,
-  isSocketConnected as checkSocketConnected
+  isSocketConnected as checkSocketConnected,
+  onIncomingCall,
+  offIncomingCall
 } from '@/utils/socket.js'
 import { saveConsultation } from '@/utils/consultationStorage.js'
 import { getUserInfo } from '@/utils/auth.js'
 import request from '@/utils/request.js'
+import getCallManager from '@/utils/callManager.js'
 
 interface PatientInfo {
   name: string
@@ -141,13 +195,28 @@ interface PatientInfo {
   age: number
 }
 
+interface PatientCardData {
+  patientInfo?: {
+    name?: string
+    gender?: string
+    age?: number
+  }
+  symptomDescription?: string
+  images?: Array<{
+    url: string
+    thumb?: string
+    type?: string
+  }>
+}
+
 interface ChatMessage {
   id: string
   content: string
-  type: 'text' | 'image' | 'video'
+  type: 'text' | 'image' | 'video' | 'patient-card'
   isMe: boolean
   timestamp: number
   avatar?: string
+  patientCardData?: PatientCardData
 }
 
 // 患者信息（从登录信息或全局数据获取）
@@ -171,6 +240,16 @@ const socketConnected = ref(false)
 let currentPatientId: string | null = null
 // 存储当前咨询记录ID
 let currentConsultationId: string | null = null
+
+// 通话相关状态
+const isInCall = ref(false)
+const callType = ref('video') // 'audio' | 'video'
+const isMuted = ref(false)
+const isVideoEnabled = ref(true)
+const callStatusText = ref('')
+const localVideoRef = ref<any>(null)
+const remoteVideoRef = ref<any>(null)
+let callManager: any = null
 
 function getCurrentPatientId(): string | null {
   return currentPatientId
@@ -200,14 +279,69 @@ async function loadLatestMessagesFromServer(): Promise<ChatMessage[]> {
       console.log('✅ 从后端获取到', response.messages.length, '条最新消息')
       
       // 转换为本地消息格式
-      const serverMessages: ChatMessage[] = response.messages.map((msg: any) => ({
-        id: msg.messageId || msg._id || msg.id,
-        content: msg.content || '',
-        type: msg.type || 'text',
-        isMe: msg.fromUserId === patientId, // 如果fromUserId是患者ID，则是患者发送的
-        timestamp: msg.timestamp || (msg.createdAt ? new Date(msg.createdAt).getTime() : Date.now()),
-        avatar: ''
-      }))
+      const serverMessages: ChatMessage[] = response.messages.map((msg: any) => {
+        // 判断消息发送者：
+        // - 如果fromUserId是患者ID，则是患者发送的（isMe=true，显示在右侧）
+        // - 如果fromUserId是医生ID或以'doctor_'开头，则是医生发送的（isMe=false，显示在左侧）
+        const isFromDoctor = msg.fromUserId === doctorId.value || 
+                            (msg.fromUserId && msg.fromUserId.startsWith('doctor_'))
+        const isMe = !isFromDoctor && msg.fromUserId === patientId
+        
+        const chatMessage: ChatMessage = {
+          id: msg.messageId || msg._id || msg.id,
+          content: msg.content || '',
+          type: msg.type || 'text',
+          isMe: isMe, // 患者发送的消息显示在右侧（isMe=true），医生发送的消息显示在左侧（isMe=false）
+          timestamp: msg.timestamp || (msg.createdAt ? new Date(msg.createdAt).getTime() : Date.now()),
+          avatar: ''
+        }
+        
+        // 如果是患者信息卡片消息，解析并保存卡片信息
+        if (msg.type === 'patient-card') {
+          try {
+            let cardData: PatientCardData | undefined = undefined
+            if (msg.extra?.patientCardData) {
+              cardData = msg.extra.patientCardData
+            } else if (msg.content) {
+              try {
+                cardData = JSON.parse(msg.content)
+              } catch (e) {
+                console.error('解析患者信息卡片失败:', e)
+              }
+            }
+            
+            if (cardData) {
+              chatMessage.patientCardData = cardData
+              
+              // 更新患者信息（仅当消息是患者发送的时）
+              if (isMe && cardData.patientInfo) {
+                patientInfo.value = {
+                  ...patientInfo.value,
+                  ...cardData.patientInfo
+                }
+              }
+              
+              // 更新症状描述（仅当消息是患者发送的时）
+              if (isMe && cardData.symptomDescription) {
+                symptomDescription.value = cardData.symptomDescription
+              }
+              
+              // 更新图片（仅当消息是患者发送的时）
+              if (isMe && cardData.images && cardData.images.length > 0) {
+                symptomImages.value = cardData.images.map(img => ({
+                  path: img.url,
+                  thumb: img.thumb || img.url,
+                  type: img.type || 'image'
+                }))
+              }
+            }
+          } catch (error) {
+            console.error('❌ 处理患者信息卡片失败:', error)
+          }
+        }
+        
+        return chatMessage
+      })
       
       return serverMessages
     } else {
@@ -319,14 +453,72 @@ async function saveCurrentConsultation() {
           }
         }
         
+        // 如果是患者信息卡片消息，保存完整的卡片数据
+        if (msg.type === 'patient-card' && (msg as ChatMessage).patientCardData) {
+          messageData.patientCardData = (msg as ChatMessage).patientCardData
+          const cardData = messageData.patientCardData
+          
+          // 如果卡片信息存在，更新咨询记录中的患者信息、症状描述和图片
+          if (cardData) {
+            // 更新患者信息
+            if (cardData.patientInfo) {
+              consultationData.patientInfo = {
+                ...consultationData.patientInfo,
+                ...cardData.patientInfo
+              }
+            }
+            
+            // 更新症状描述（如果卡片中的描述更长或更详细）
+            if (cardData.symptomDescription) {
+              if (!consultationData.symptomDescription || 
+                  cardData.symptomDescription.length > consultationData.symptomDescription.length) {
+                consultationData.symptomDescription = cardData.symptomDescription
+              }
+            }
+            
+            // 更新图片（合并卡片中的图片）
+            if (cardData.images && cardData.images.length > 0) {
+              const imageMap = new Map()
+              // 先添加现有图片
+              consultationData.symptomImages.forEach((img: any) => {
+                const key = img.path || img.thumb || img
+                imageMap.set(key, img)
+              })
+              // 添加卡片中的图片
+              cardData.images.forEach(img => {
+                const imgObj = {
+                  path: img.url,
+                  thumb: img.thumb || img.url,
+                  type: img.type || 'image'
+                }
+                const key = imgObj.path || imgObj.thumb
+                if (!imageMap.has(key)) {
+                  imageMap.set(key, imgObj)
+                }
+              })
+              consultationData.symptomImages = Array.from(imageMap.values())
+            }
+            
+            console.log('💾 保存患者信息卡片到咨询记录:', {
+              messageId: msg.id,
+              patientInfo: consultationData.patientInfo,
+              symptomDescription: consultationData.symptomDescription,
+              imageCount: consultationData.symptomImages.length
+            })
+          }
+        }
+        
         return messageData
       }),
       doctorId: doctorId.value,
       patientId: patientId // 确保患者ID被保存
     }
     
-    // 保存咨询记录到本地存储，传递患者ID确保数据隔离
-    const savedId = saveConsultation(consultationData, patientId)
+    // 保存咨询记录到本地存储，传递前台账号ID作为存储key
+    // 注意：这里应该使用前台账号ID（userId），而不是患者ID（patientId）
+    // 患者ID应该存储在 consultationData.patientId 中
+    const frontDeskUserId = userInfo?.id || userInfo?._id || userInfo?.userId || userInfo?.username || userInfo?.phone || null
+    const savedId = saveConsultation(consultationData, frontDeskUserId)
     // 更新当前咨询记录ID（如果之前没有，现在有了）
     if (!currentConsultationId || currentConsultationId !== savedId) {
       currentConsultationId = savedId
@@ -450,8 +642,38 @@ onMounted(async () => {
     }
   }
 
+  // 如果没有医生ID，尝试从后端获取在岗医生ID
+  if (!doctorId.value || doctorId.value === 'doctor_001') {
+    try {
+      const doctorResponse = await request({
+        url: '/chat/on-duty-doctors',
+        method: 'GET'
+      })
+      
+      if (doctorResponse.success && doctorResponse.data && doctorResponse.data.length > 0) {
+        // 选择第一个在岗医生
+        doctorId.value = doctorResponse.data[0]
+        console.log('✅ 从后端获取到在岗医生ID:', doctorId.value)
+      } else {
+        console.warn('⚠️ 没有在岗医生，使用默认医生ID:', doctorId.value)
+      }
+    } catch (error) {
+      console.warn('⚠️ 获取在岗医生列表失败，使用默认医生ID:', error)
+    }
+  }
+
   // 初始化 Socket.IO 服务
   await initSocketService()
+  
+  // 初始化通话管理器
+  // #ifdef H5
+  callManager = getCallManager()
+  
+  // 监听来电
+  onIncomingCall((data) => {
+    handleIncomingCall(data)
+  })
+  // #endif
 })
 
 // 监听消息变化，自动保存并滚动到底部
@@ -473,6 +695,11 @@ onUnmounted(() => {
   // 断开 Socket.IO 连接
   offMessage()
   disconnectSocket()
+  // 清理通话资源
+  if (callManager) {
+    callManager.cleanup()
+  }
+  offIncomingCall()
 })
 
 /**
@@ -484,33 +711,34 @@ async function initSocketService() {
     
     console.log('🔄 开始初始化 Socket.IO 服务...')
     
-    // 从登录信息获取用户ID
+    // 计算患者ID：优先使用 currentPatientId 或全局 consultData 中的 patientId，其次才用登录信息
     const userInfo = getUserInfo()
-    let userId = null
+    const app = getApp && getApp()
+    const globalConsult = app?.globalData?.consultData || {}
     
-    if (userInfo) {
-      // 优先使用登录信息中的ID（尝试多种字段）
-      userId = userInfo.id || userInfo._id || userInfo.userId || userInfo.username || userInfo.phone
-      console.log('✅ 从登录信息获取患者ID:', userId, '用户信息字段:', Object.keys(userInfo))
+    let patientId = currentPatientId || globalConsult.patientId || null
+    if (userInfo && !patientId) {
+      patientId = userInfo.id || userInfo._id || userInfo.userId || userInfo.username || userInfo.phone || null
+      console.log('✅ 从登录信息获取患者ID:', patientId, '用户信息字段:', Object.keys(userInfo))
     }
     
     // 如果还是没有，使用默认ID
-    if (!userId) {
-      userId = `patient_${Date.now()}`
-      console.warn('⚠️ 未找到登录信息，使用临时患者ID:', userId)
+    if (!patientId) {
+      patientId = `patient_${Date.now()}`
+      console.warn('⚠️ 未找到患者ID，使用临时ID:', patientId)
     }
     
-    currentPatientId = userId // 保存当前患者ID
-    console.log('👤 患者ID:', userId)
+    currentPatientId = patientId // 保存当前患者ID
+    console.log('👤 患者ID:', patientId)
     console.log('👤 患者信息:', patientInfo.value)
     
     // 连接 Socket.IO，传递真实的用户信息
-    await connectSocket(userId, {
+    await connectSocket(patientId, {
       name: patientInfo.value.name,
       avatar: userInfo?.avatar || '👤',
       gender: patientInfo.value.gender,
       age: patientInfo.value.age,
-      userId: userId
+      userId: patientId
     })
     
     socketConnected.value = true
@@ -796,7 +1024,7 @@ async function sendConsultInfoToDoctor() {
           })
         )
         
-        const patientCardData = {
+        const patientCardData: PatientCardData = {
           patientInfo: {
             name: patientInfo.value.name,
             gender: patientInfo.value.gender,
@@ -809,11 +1037,35 @@ async function sendConsultInfoToDoctor() {
         // 获取前台账号ID（当前登录用户的ID）
         const userInfo = getUserInfo()
         const createdBy = userInfo?.id || userInfo?._id || userInfo?.userId || userInfo?.username || userInfo?.phone || null
+        
         // 发送患者信息卡片
-        await sendMessage(doctorId.value, JSON.stringify(patientCardData), 'patient-card', {
+        const sendResult = await sendMessage(doctorId.value, JSON.stringify(patientCardData), 'patient-card', {
           patientCardData: patientCardData
         }, createdBy)
+        
         console.log('✅ 患者信息卡片已发送给医生')
+        
+        // 将卡片消息添加到消息列表（确保本地也保存了卡片信息）
+        const cardMessage: ChatMessage = {
+          id: sendResult.messageId || `card_${Date.now()}`,
+          content: JSON.stringify(patientCardData),
+          type: 'patient-card',
+          isMe: true, // 患者发送的卡片
+          timestamp: sendResult.timestamp || Date.now(),
+          patientCardData: patientCardData
+        }
+        
+        // 检查是否已存在（避免重复添加）
+        const existingIndex = messages.value.findIndex(msg => msg.id === cardMessage.id)
+        if (existingIndex < 0) {
+          messages.value.push(cardMessage)
+          // 确保消息按时间排序
+          messages.value.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
+          console.log('✅ 患者信息卡片已添加到消息列表')
+        }
+        
+        // 立即保存咨询记录（确保卡片信息被保存）
+        await saveCurrentConsultation()
       } catch (error: any) {
         console.error('❌ 发送患者信息卡片失败（可选功能）:', error)
         // 卡片发送失败不影响，因为文本和图片已经发送
@@ -867,6 +1119,56 @@ function handleReceiveMessage(message: any) {
       chatMessage.content = message.content || message.extra?.imageUrl || ''
     }
     
+    // 如果是患者信息卡片消息，解析并保存卡片信息
+    if (message.type === 'patient-card') {
+      try {
+        let cardData: PatientCardData | undefined = undefined
+        if (message.extra?.patientCardData) {
+          cardData = message.extra.patientCardData
+        } else if (message.content) {
+          try {
+            cardData = JSON.parse(message.content)
+          } catch (e) {
+            console.error('解析患者信息卡片失败:', e)
+          }
+        }
+        
+        if (cardData) {
+          chatMessage.patientCardData = cardData
+          
+          // 更新患者信息
+          if (cardData.patientInfo) {
+            patientInfo.value = {
+              ...patientInfo.value,
+              ...cardData.patientInfo
+            }
+          }
+          
+          // 更新症状描述
+          if (cardData.symptomDescription) {
+            symptomDescription.value = cardData.symptomDescription
+          }
+          
+          // 更新图片
+          if (cardData.images && cardData.images.length > 0) {
+            symptomImages.value = cardData.images.map(img => ({
+              path: img.url,
+              thumb: img.thumb || img.url,
+              type: img.type || 'image'
+            }))
+          }
+          
+          console.log('✅ 患者信息卡片已解析并更新:', {
+            patientInfo: patientInfo.value,
+            symptomDescription: symptomDescription.value,
+            imageCount: symptomImages.value.length
+          })
+        }
+      } catch (error) {
+        console.error('❌ 处理患者信息卡片失败:', error)
+      }
+    }
+    
     messages.value.push(chatMessage)
     // 确保消息按时间排序（最新的在底部）
     messages.value.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
@@ -915,6 +1217,214 @@ function scrollToBottom() {
 const goBack = () => {
   uni.navigateBack()
 }
+
+/**
+ * ==================== 通话相关方法 ====================
+ */
+
+// 发起视频通话
+const startVideoCall = async () => {
+  // #ifdef H5
+  if (!callManager) {
+    uni.showToast({
+      title: '通话功能未初始化',
+      icon: 'none'
+    })
+    return
+  }
+  
+  try {
+    callType.value = 'video'
+    isInCall.value = true
+    callStatusText.value = '正在连接...'
+    
+    await nextTick()
+    
+    // 获取视频元素（uni-app的video组件需要特殊处理）
+    let localVideo: any = null
+    let remoteVideo: any = null
+    
+    // #ifdef H5
+    // H5环境下，尝试获取原生video元素
+    if (localVideoRef.value) {
+      localVideo = localVideoRef.value.$el || localVideoRef.value
+      if (localVideo && localVideo.tagName !== 'VIDEO') {
+        localVideo = localVideo.querySelector('video') || localVideo
+      }
+    }
+    if (remoteVideoRef.value) {
+      remoteVideo = remoteVideoRef.value.$el || remoteVideoRef.value
+      if (remoteVideo && remoteVideo.tagName !== 'VIDEO') {
+        remoteVideo = remoteVideo.querySelector('video') || remoteVideo
+      }
+    }
+    // #endif
+    
+    await callManager.startCall(doctorId.value, 'video', localVideo, remoteVideo)
+    callStatusText.value = '通话中...'
+  } catch (error: any) {
+    console.error('发起视频通话失败:', error)
+    uni.showToast({
+      title: error.message || '发起通话失败',
+      icon: 'none'
+    })
+    isInCall.value = false
+  }
+  // #endif
+  
+  // #ifndef H5
+  uni.showToast({
+    title: '当前环境不支持视频通话',
+    icon: 'none'
+  })
+  // #endif
+}
+
+// 发起语音通话
+const startAudioCall = async () => {
+  // #ifdef H5
+  if (!callManager) {
+    uni.showToast({
+      title: '通话功能未初始化',
+      icon: 'none'
+    })
+    return
+  }
+  
+  try {
+    callType.value = 'audio'
+    isInCall.value = true
+    callStatusText.value = '正在连接...'
+    
+    await nextTick()
+    
+    // 获取视频元素
+    let localVideo: any = null
+    let remoteVideo: any = null
+    
+    // #ifdef H5
+    if (localVideoRef.value) {
+      localVideo = localVideoRef.value.$el || localVideoRef.value
+      if (localVideo && localVideo.tagName !== 'VIDEO') {
+        localVideo = localVideo.querySelector('video') || localVideo
+      }
+    }
+    if (remoteVideoRef.value) {
+      remoteVideo = remoteVideoRef.value.$el || remoteVideoRef.value
+      if (remoteVideo && remoteVideo.tagName !== 'VIDEO') {
+        remoteVideo = remoteVideo.querySelector('video') || remoteVideo
+      }
+    }
+    // #endif
+    
+    await callManager.startCall(doctorId.value, 'audio', localVideo, remoteVideo)
+    callStatusText.value = '通话中...'
+  } catch (error: any) {
+    console.error('发起语音通话失败:', error)
+    uni.showToast({
+      title: error.message || '发起通话失败',
+      icon: 'none'
+    })
+    isInCall.value = false
+  }
+  // #endif
+  
+  // #ifndef H5
+  uni.showToast({
+    title: '当前环境不支持语音通话',
+    icon: 'none'
+  })
+  // #endif
+}
+
+// 处理来电
+const handleIncomingCall = async (data: any) => {
+  const { callId, fromUserId, callType: incomingCallType } = data
+  
+  uni.showModal({
+    title: incomingCallType === 'video' ? '视频通话' : '语音通话',
+    content: `来自 ${fromUserId} 的${incomingCallType === 'video' ? '视频' : '语音'}通话`,
+    confirmText: '接听',
+    cancelText: '拒绝',
+    success: async (res) => {
+      // #ifdef H5
+      if (res.confirm) {
+        try {
+          callType.value = incomingCallType
+          isInCall.value = true
+          callStatusText.value = '通话中...'
+          
+          await nextTick()
+          
+          // 获取视频元素
+          let localVideo: any = null
+          let remoteVideo: any = null
+          
+          if (localVideoRef.value) {
+            localVideo = localVideoRef.value.$el || localVideoRef.value
+            if (localVideo && localVideo.tagName !== 'VIDEO') {
+              localVideo = localVideo.querySelector('video') || localVideo
+            }
+          }
+          if (remoteVideoRef.value) {
+            remoteVideo = remoteVideoRef.value.$el || remoteVideoRef.value
+            if (remoteVideo && remoteVideo.tagName !== 'VIDEO') {
+              remoteVideo = remoteVideo.querySelector('video') || remoteVideo
+            }
+          }
+          
+          await callManager.answerCall(callId, fromUserId, incomingCallType, localVideo, remoteVideo)
+        } catch (error: any) {
+          console.error('接听通话失败:', error)
+          uni.showToast({
+            title: '接听失败',
+            icon: 'none'
+          })
+          isInCall.value = false
+        }
+      } else {
+        if (callManager) {
+          callManager.rejectCall(callId)
+        }
+      }
+      // #endif
+    }
+  })
+}
+
+// 挂断通话
+const endCall = () => {
+  if (callManager) {
+    callManager.endCall()
+  }
+  isInCall.value = false
+  callStatusText.value = ''
+}
+
+// 切换静音
+const toggleMute = () => {
+  if (callManager) {
+    isMuted.value = !callManager.toggleMute()
+  }
+}
+
+// 切换视频
+const toggleVideo = () => {
+  if (callManager) {
+    isVideoEnabled.value = callManager.toggleVideo()
+  }
+}
+
+// 切换摄像头
+const switchCamera = () => {
+  if (callManager) {
+    callManager.switchCamera()
+  }
+}
+
+/**
+ * ==================== 通话相关方法结束 ====================
+ */
 
 /**
  * 预览聊天中的图片
@@ -1514,6 +2024,33 @@ const scrollTop = ref(0)
   bottom: 0;
   z-index: 10;
   
+  .call-buttons {
+    display: flex;
+    gap: 10rpx;
+    flex-shrink: 0;
+    
+    .call-btn {
+      width: 60rpx;
+      height: 60rpx;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: #f0f0f0;
+      border-radius: 30rpx;
+      cursor: pointer;
+      flex-shrink: 0;
+      
+      .call-icon {
+        font-size: 32rpx;
+      }
+      
+      &:active {
+        opacity: 0.7;
+        background-color: #e0e0e0;
+      }
+    }
+  }
+  
   .image-btn {
     width: 60rpx;
     height: 60rpx;
@@ -1700,6 +2237,96 @@ const scrollTop = ref(0)
   }
 }
 
+/* 通话界面样式 */
+.call-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #000;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.call-content {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.remote-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+
+.local-video {
+  position: absolute;
+  top: 40rpx;
+  right: 40rpx;
+  width: 240rpx;
+  height: 320rpx;
+  border-radius: 20rpx;
+  object-fit: cover;
+  border: 4rpx solid #fff;
+  background: #000;
+  z-index: 10;
+}
+
+.call-controls {
+  position: absolute;
+  bottom: 80rpx;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 40rpx;
+  align-items: center;
+  z-index: 10;
+}
+
+.call-control-btn {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 60rpx;
+  background: rgba(255, 255, 255, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 48rpx;
+  cursor: pointer;
+  backdrop-filter: blur(10rpx);
+  
+  &:active {
+    opacity: 0.7;
+    transform: scale(0.95);
+  }
+  
+  &.end-call {
+    background: #f56c6c;
+  }
+}
+
+.call-status {
+  position: absolute;
+  top: 80rpx;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff;
+  font-size: 32rpx;
+  z-index: 10;
+  background: rgba(0, 0, 0, 0.5);
+  padding: 20rpx 40rpx;
+  border-radius: 40rpx;
+  backdrop-filter: blur(10rpx);
+}
+
 
     background-color: #f5f5f5;
     border-radius: 36rpx;
@@ -1784,5 +2411,95 @@ const scrollTop = ref(0)
       background-color: #000;
     }
   }
+}
+
+/* 通话界面样式 */
+.call-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #000;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.call-content {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.remote-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+
+.local-video {
+  position: absolute;
+  top: 40rpx;
+  right: 40rpx;
+  width: 240rpx;
+  height: 320rpx;
+  border-radius: 20rpx;
+  object-fit: cover;
+  border: 4rpx solid #fff;
+  background: #000;
+  z-index: 10;
+}
+
+.call-controls {
+  position: absolute;
+  bottom: 80rpx;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 40rpx;
+  align-items: center;
+  z-index: 10;
+}
+
+.call-control-btn {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 60rpx;
+  background: rgba(255, 255, 255, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 48rpx;
+  cursor: pointer;
+  backdrop-filter: blur(10rpx);
+  
+  &:active {
+    opacity: 0.7;
+    transform: scale(0.95);
+  }
+  
+  &.end-call {
+    background: #f56c6c;
+  }
+}
+
+.call-status {
+  position: absolute;
+  top: 80rpx;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff;
+  font-size: 32rpx;
+  z-index: 10;
+  background: rgba(0, 0, 0, 0.5);
+  padding: 20rpx 40rpx;
+  border-radius: 40rpx;
+  backdrop-filter: blur(10rpx);
 }
 

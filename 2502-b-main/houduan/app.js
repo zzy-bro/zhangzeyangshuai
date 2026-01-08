@@ -24,8 +24,7 @@ const trackingRoutes = require('./routes/tracking');
 const videoRoutes = require('./routes/video'); // 视频上传路由
 const staffRoutes = require('./routes/staff'); // 员工管理路由
 const loginRoutes = require('./routes/login'); // 登录验证码相关路由
-// 支付路由（如果需要可以取消注释并安装 alipay-sdk）
-// const payRoutes = require('./routes/pay');
+const payRoutes = require('./routes/pay'); // 支付路由
 
 // 创建Express应用
 const app = express();
@@ -247,8 +246,8 @@ app.use('/api/video', videoRoutes);
 app.use('/api/staff', staffRoutes);
 // 登录验证码相关路由
 app.use('/api/login', loginRoutes);
-// 支付相关路由（如果需要可以取消注释并安装 alipay-sdk）
-// app.use('/api/pay', payRoutes);
+// 支付相关路由
+app.use('/api/pay', payRoutes);
 
 // 删除测试数据路由 - 删除所有测试数据
 app.delete('/data', async (req, res) => {

@@ -6,7 +6,7 @@ import { SOCKET_URL } from './config.js'
 
 // 配置项：是否启用 Socket.IO 连接
 // 在开发环境下默认关闭，避免后端服务未启动时出现大量错误
-const ENABLE_SOCKET_CONNECTION = false
+const ENABLE_SOCKET_CONNECTION = true
 
 let socketInstance = null
 let isConnected = false
@@ -44,8 +44,18 @@ async function loadSocketIOModule() {
  * @param {object} userInfo - 用户信息
  */
 export async function connectSocket(userId, userInfo = {}) {
+  // 如果已有连接，检查用户ID是否变化
   if (socketInstance && isConnected) {
-    return socketInstance
+    // 如果用户ID不同，需要断开旧连接，重新连接（切换账号）
+    if (currentUserId !== userId) {
+      console.log('🔄 检测到用户ID变化，断开旧连接:', currentUserId, '->', userId)
+      disconnectSocket()
+      // 继续执行下面的连接逻辑
+    } else {
+      // 用户ID相同，直接返回现有连接
+      console.log('✅ Socket.IO 已连接，用户ID相同，复用现有连接')
+      return socketInstance
+    }
   }
 
   try {
@@ -128,6 +138,7 @@ export async function connectSocket(userId, userInfo = {}) {
       socketInstance.on('reconnect', (attemptNumber) => {
         console.log(`✅ 重连成功 (尝试 ${attemptNumber} 次)`)
         isConnected = true
+        currentUserId = userId // 更新当前用户ID
 
         // 重新发送用户上线事件
         socketInstance.emit('user:online', {
@@ -455,6 +466,227 @@ export function getSocketInstance() {
   return socketInstance
 }
 
+/**
+ * ==================== 语音/视频通话相关函数 ====================
+ */
+
+/**
+ * 发起通话
+ * @param {string} toUserId - 接收者用户ID
+ * @param {string} callType - 通话类型：'audio' | 'video'
+ * @param {object} callerInfo - 主叫方信息
+ */
+export function initiateCall(toUserId, callType = 'video', callerInfo = {}) {
+  return new Promise((resolve, reject) => {
+    if (!socketInstance || !isConnected) {
+      reject(new Error('Socket.IO 未连接'));
+      return;
+    }
+
+    if (!currentUserId) {
+      reject(new Error('用户ID未设置'));
+      return;
+    }
+
+    // #ifdef H5
+    socketInstance.emit('call:initiate', {
+      toUserId,
+      callType,
+      callerInfo
+    });
+
+    // 监听发起成功
+    const onInitiated = (data) => {
+      socketInstance.off('call:initiated', onInitiated);
+      socketInstance.off('call:error', onError);
+      resolve(data);
+    };
+
+    const onError = (error) => {
+      socketInstance.off('call:initiated', onInitiated);
+      socketInstance.off('call:error', onError);
+      reject(new Error(error.error || '发起通话失败'));
+    };
+
+    socketInstance.once('call:initiated', onInitiated);
+    socketInstance.once('call:error', onError);
+    // #endif
+
+    // #ifndef H5
+    reject(new Error('当前环境不支持通话功能'));
+    // #endif
+  });
+}
+
+/**
+ * 接听通话
+ * @param {string} callId - 通话ID
+ */
+export function acceptCall(callId) {
+  if (!socketInstance || !isConnected) {
+    return;
+  }
+
+  // #ifdef H5
+  socketInstance.emit('call:accept', { callId });
+  // #endif
+}
+
+/**
+ * 拒绝通话
+ * @param {string} callId - 通话ID
+ */
+export function rejectCall(callId) {
+  if (!socketInstance || !isConnected) {
+    return;
+  }
+
+  // #ifdef H5
+  socketInstance.emit('call:reject', { callId });
+  // #endif
+}
+
+/**
+ * 挂断通话
+ * @param {string} callId - 通话ID
+ */
+export function endCall(callId) {
+  if (!socketInstance || !isConnected) {
+    return;
+  }
+
+  // #ifdef H5
+  socketInstance.emit('call:end', { callId });
+  // #endif
+}
+
+/**
+ * 发送 WebRTC offer
+ * @param {string} callId - 通话ID
+ * @param {RTCSessionDescription} offer - SDP offer
+ * @param {string} toUserId - 接收者用户ID
+ */
+export function sendCallOffer(callId, offer, toUserId) {
+  if (!socketInstance || !isConnected) {
+    return;
+  }
+
+  // #ifdef H5
+  socketInstance.emit('call:offer', {
+    callId,
+    offer: offer.toJSON(),
+    toUserId
+  });
+  // #endif
+}
+
+/**
+ * 发送 WebRTC answer
+ * @param {string} callId - 通话ID
+ * @param {RTCSessionDescription} answer - SDP answer
+ * @param {string} toUserId - 接收者用户ID
+ */
+export function sendCallAnswer(callId, answer, toUserId) {
+  if (!socketInstance || !isConnected) {
+    return;
+  }
+
+  // #ifdef H5
+  socketInstance.emit('call:answer', {
+    callId,
+    answer: answer.toJSON(),
+    toUserId
+  });
+  // #endif
+}
+
+/**
+ * 发送 ICE 候选
+ * @param {string} callId - 通话ID
+ * @param {RTCIceCandidate} candidate - ICE 候选
+ * @param {string} toUserId - 接收者用户ID
+ */
+export function sendIceCandidate(callId, candidate, toUserId) {
+  if (!socketInstance || !isConnected) {
+    return;
+  }
+
+  // #ifdef H5
+  if (candidate) {
+    socketInstance.emit('call:ice-candidate', {
+      callId,
+      candidate: candidate.toJSON(),
+      toUserId
+    });
+  }
+  // #endif
+}
+
+/**
+ * 监听来电
+ * @param {function} callback - 回调函数
+ */
+export function onIncomingCall(callback) {
+  if (!socketInstance) {
+    return;
+  }
+
+  // #ifdef H5
+  socketInstance.on('call:incoming', (data) => {
+    if (typeof callback === 'function') {
+      callback(data);
+    }
+  });
+  // #endif
+}
+
+/**
+ * 移除来电监听
+ */
+export function offIncomingCall() {
+  if (socketInstance) {
+    // #ifdef H5
+    socketInstance.off('call:incoming');
+    // #endif
+  }
+}
+
+/**
+ * 监听通话状态变化
+ * @param {function} callback - 回调函数
+ */
+export function onCallStatusChange(callback) {
+  if (!socketInstance) {
+    return null;
+  }
+
+  // #ifdef H5
+  const handlers = {
+    'call:accepted': (data) => callback({ type: 'accepted', ...data }),
+    'call:rejected': (data) => callback({ type: 'rejected', ...data }),
+    'call:ended': (data) => callback({ type: 'ended', ...data }),
+    'call:offer': (data) => callback({ type: 'offer', ...data }),
+    'call:answer': (data) => callback({ type: 'answer', ...data }),
+    'call:ice-candidate': (data) => callback({ type: 'ice-candidate', ...data })
+  };
+
+  Object.keys(handlers).forEach(event => {
+    socketInstance.on(event, handlers[event]);
+  });
+
+  // 返回清理函数
+  return () => {
+    Object.keys(handlers).forEach(event => {
+      socketInstance.off(event, handlers[event]);
+    });
+  };
+  // #endif
+
+  // #ifndef H5
+  return null;
+  // #endif
+}
+
 export default {
   connectSocket,
   disconnectSocket,
@@ -467,6 +699,17 @@ export default {
   stopTyping,
   onTypingStatus,
   isSocketConnected,
-  getSocketInstance
+  getSocketInstance,
+  // 通话相关
+  initiateCall,
+  acceptCall,
+  rejectCall,
+  endCall,
+  sendCallOffer,
+  sendCallAnswer,
+  sendIceCandidate,
+  onIncomingCall,
+  offIncomingCall,
+  onCallStatusChange
 }
 

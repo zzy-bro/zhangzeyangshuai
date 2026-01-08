@@ -262,6 +262,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { request } from '@/utils/request.js'
+import { setToken, setUserInfo } from '@/utils/auth.js'
 
 // 当前登录方式
 const currentTab = ref('account') // 'account' | 'phone' | 'quick'
@@ -371,12 +372,14 @@ const handleAccountLogin = async () => {
     })
     
     if (res.success && res.token) {
-      // 保存token
-      uni.setStorageSync('token', res.token)
+      // 保存token（使用统一的auth工具函数）
+      setToken(res.token)
       
-      // 保存用户信息（如果有）
+      // 保存用户信息（如果有，使用统一的auth工具函数）
       if (res.data) {
-        // 统一保存为对象，方便后续直接读取
+        // 使用统一的setUserInfo函数保存，确保使用正确的key
+        setUserInfo(res.data)
+        // 同时保留旧key以兼容旧代码
         uni.setStorageSync('userInfo', res.data)
 
         // 以用户ID（或用户名）作为 key，实现"每个用户一份资料"
