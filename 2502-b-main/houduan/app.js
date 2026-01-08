@@ -14,6 +14,7 @@ require('./models/VerificationCode');
 require('./models/TrackingEvent');
 require('./models/Message'); // 消息模型
 require('./models/Consultation'); // 咨询记录模型
+require('./models/Staff'); // 员工模型
 
 const idcardRoutes = require('./routes/idcard');
 const chatRoutes = require('./routes/chat');
@@ -21,6 +22,8 @@ const authRoutes = require('./routes/auth');
 const adminAuthRoutes = require('./routes/admin-auth'); // 管理员认证路由（用于 vue3-ts）
 const trackingRoutes = require('./routes/tracking');
 const videoRoutes = require('./routes/video'); // 视频上传路由
+const staffRoutes = require('./routes/staff'); // 员工管理路由
+const loginRoutes = require('./routes/login'); // 登录验证码相关路由
 // 支付路由（如果需要可以取消注释并安装 alipay-sdk）
 // const payRoutes = require('./routes/pay');
 
@@ -57,6 +60,7 @@ app.use((req, res, next) => {
     'http://127.0.0.1:5174',
     'http://127.0.0.1:5173',
     'http://127.0.0.1:3000',
+    'https://bee-chalcographic-unsharply.ngrok-free.dev', // ngrok 前端域名
   ];
   
   // 从环境变量读取额外允许的源（多个地址用逗号分隔）
@@ -239,6 +243,10 @@ app.use('/api/admin-auth', adminAuthRoutes);
 app.use('/api/tracking', trackingRoutes);
 // 视频上传相关路由
 app.use('/api/video', videoRoutes);
+// 员工管理相关路由
+app.use('/api/staff', staffRoutes);
+// 登录验证码相关路由
+app.use('/api/login', loginRoutes);
 // 支付相关路由（如果需要可以取消注释并安装 alipay-sdk）
 // app.use('/api/pay', payRoutes);
 

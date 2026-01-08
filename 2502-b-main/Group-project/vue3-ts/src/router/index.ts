@@ -6,6 +6,7 @@ import ScheduleView from '../views/ScheduleView.vue'
 import PatientsView from '../views/PatientsView.vue'
 import AppointmentsView from '../views/AppointmentsView.vue'
 import StaffView from '../views/StaffView.vue'
+import StaffDetail from '../views/StaffDetail.vue'
 import HelpView from '../views/HelpView.vue'
 import AIAnalysisView from '../views/AIAnalysisView.vue'
 import AIAssistantView from '../views/AIAssistantView.vue'
@@ -52,6 +53,11 @@ const router = createRouter({
           path: 'staff',
           name: 'staff',
           component: StaffView,
+        },
+        {
+          path: 'staff/:id',
+          name: 'staff-detail',
+          component: StaffDetail,
         },
         {
           path: 'help',

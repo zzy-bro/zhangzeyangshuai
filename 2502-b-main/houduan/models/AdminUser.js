@@ -21,6 +21,14 @@ const adminUserSchema = new mongoose.Schema({
     lowercase: true,
     match: [/^\S+@\S+\.\S+$/, '请输入有效的邮箱地址']
   },
+  phone: {
+    type: String,
+    required: false,
+    unique: true,
+    sparse: true, // 允许null值，但如果有值则必须唯一
+    trim: true,
+    match: [/^1[3-9]\d{9}$/, '请输入正确的手机号']
+  },
   password: {
     type: String,
     required: true,
